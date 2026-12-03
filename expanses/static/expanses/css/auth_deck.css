@@ -1,0 +1,790 @@
+/* ==========================================================================
+   DompetKu — Stacked 3D Card Deck Auth (Adapted from Login-Page-6 in Blue)
+   ========================================================================== */
+
+:root {
+    --desk:         #071124;
+    --desk-mid:     #122b5c;
+    --desk-deep:    #040915;
+    --card-front:   #f2f7ff;
+    --card-back:    #e8f2fe;
+    --card-ghost:   #bdd6fa;
+    --ink:          #0f172a;
+    --ink-2:        #3b4b66;
+    --ink-3:        #7889a6;
+    --accent:       #1d4ed8;
+    --accent-h:     #1e3a8a;
+    --ocean:        #0284c7;
+    --ocean-h:      #075985;
+    --sky-l:        #60a5fa;
+    --border:       rgba(15, 23, 42, 0.14);
+    --input-bg:     #ffffff;
+    --error:        #dc2626;
+    --error-soft:   rgba(220, 38, 38, 0.09);
+    --success:      #16a34a;
+    --ease:         cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+::selection {
+    background: rgba(29, 78, 216, 0.18);
+    color: var(--ink);
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+}
+
+body {
+    font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink);
+    background-color: var(--desk);
+    background-image:
+        radial-gradient(ellipse 46% 28% at 32% 6%, rgba(16, 185, 129, 0.22), transparent 64%),
+        radial-gradient(ellipse 56% 38% at 64% 12%, rgba(37, 99, 235, 0.34), transparent 66%),
+        radial-gradient(ellipse 74% 58% at 50% 24%, var(--desk-mid), transparent 68%),
+        radial-gradient(ellipse 46% 36% at 18% 82%, rgba(29, 78, 216, 0.22), transparent 56%),
+        radial-gradient(ellipse 40% 30% at 84% 72%, rgba(16, 185, 129, 0.14), transparent 56%);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+    overflow-x: hidden;
+}
+
+/* ── STAGE & DECK ─────────────────────────────────────── */
+.stage {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+}
+
+.deck {
+    position: relative;
+    width: 100%;
+    min-height: 620px;
+}
+
+.deck-shadow {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: -14px;
+    height: 36px;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(2, 8, 23, 0.68) 0%, transparent 72%);
+    filter: blur(14px);
+    pointer-events: none;
+    z-index: 0;
+}
+
+.card-ghost {
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    background: var(--card-ghost);
+    border: 1px solid rgba(29, 78, 216, 0.24);
+    transform: translate(18px, 14px) scale(0.948) rotate(2.1deg);
+    box-shadow: 0 8px 20px -12px rgba(2, 8, 23, 0.4);
+    pointer-events: none;
+    z-index: 1;
+    will-change: transform;
+}
+
+/* ── CARDS ────────────────────────────────────────────── */
+.card {
+    --ax: 0px;
+    --ay: 0px;
+    --az: 0px;
+    --as: 1;
+    --arz: 0deg;
+    --ary: 0deg;
+
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+    padding: 28px 32px 26px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform-origin: center 56%;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+    touch-action: pan-y;
+    user-select: none;
+    border: 1px solid var(--border);
+}
+
+.card--signin {
+    background-color: var(--card-front);
+}
+
+.card--signup {
+    background-color: var(--card-back);
+}
+
+.card[data-pos="front"] {
+    z-index: 3;
+    cursor: grab;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        0 24px 44px -18px rgba(2, 8, 23, 0.56),
+        0 6px 14px -6px rgba(2, 8, 23, 0.28);
+    transform:
+        perspective(1400px)
+        translate3d(var(--ax), var(--ay), var(--az))
+        scale(var(--as)) rotateZ(var(--arz)) rotateY(var(--ary));
+}
+
+.card[data-pos="front"]:active {
+    cursor: grabbing;
+}
+
+.card[data-pos="back"] {
+    z-index: 2;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.72),
+        0 10px 24px -14px rgba(2, 8, 23, 0.34);
+    transform:
+        perspective(1400px)
+        translate3d(calc(10px + var(--ax)), calc(8px + var(--ay)), calc(-22px + var(--az)))
+        scale(calc(0.974 * var(--as)))
+        rotateZ(calc(1.2deg + var(--arz)))
+        rotateY(var(--ary));
+}
+
+/* Green + Blue top edge bar */
+.card-edge {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    border-radius: 16px 16px 0 0;
+    z-index: 4;
+    pointer-events: none;
+}
+
+.card--signin .card-edge {
+    background: linear-gradient(90deg, #10b981 0%, #0ea5e9 46%, #1d4ed8 100%);
+}
+
+.card--signup .card-edge {
+    background: linear-gradient(90deg, #1d4ed8 0%, #0ea5e9 54%, #10b981 100%);
+}
+
+/* Interactive veil on back card */
+.card-veil {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: rgba(191, 219, 254, 0.42);
+    opacity: 0;
+    pointer-events: none;
+    cursor: default;
+    z-index: 3;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.card[data-pos="back"] .card-veil {
+    opacity: 1;
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+.card[data-pos="back"] .card-veil:focus-visible {
+    outline: 2px solid var(--sky-l);
+    outline-offset: -3px;
+}
+
+.card-main {
+    position: relative;
+    z-index: 2;
+    transition: opacity 180ms ease;
+}
+
+.card[data-pos="back"] .card-main {
+    opacity: 0.42;
+}
+
+/* ── CARD HEADER ─────────────────────────────────────── */
+.card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #ffffff;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+}
+
+.brand-mark--ocean {
+    background: var(--ocean);
+}
+
+.brand-name {
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+}
+
+.folio-stamp {
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.65rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    color: var(--ink-2);
+}
+
+/* ── INTRO ───────────────────────────────────────────── */
+.card-intro {
+    margin-bottom: 18px;
+}
+
+.eyebrow {
+    margin: 0 0 6px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.68rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+}
+
+.eyebrow--ocean {
+    color: var(--ocean);
+}
+
+h1 {
+    margin: 0 0 6px;
+    font-family: "Fraunces", Georgia, serif;
+    font-size: 1.85rem;
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+}
+
+.subtitle {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--ink-2);
+}
+
+/* ── FORM ────────────────────────────────────────────── */
+.form-alert {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border-radius: 9px;
+    background: var(--error-soft);
+    border: 1px solid rgba(220, 38, 38, 0.2);
+    color: var(--error);
+    font-size: 0.82rem;
+    font-weight: 500;
+}
+
+.form-alert p {
+    margin: 0;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.field-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.opt {
+    font-weight: 400;
+    color: var(--ink-3);
+}
+
+.input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"] {
+    width: 100%;
+    height: 44px;
+    padding: 0 13px;
+    font-family: inherit;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--ink);
+    background: var(--input-bg);
+    border: 1.5px solid rgba(29, 78, 216, 0.18);
+    border-radius: 9px;
+    caret-color: var(--accent);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+    outline: none;
+}
+
+input.has-toggle {
+    padding-right: 44px;
+}
+
+input::placeholder {
+    color: var(--ink-3);
+    font-weight: 400;
+}
+
+input:hover {
+    border-color: rgba(29, 78, 216, 0.36);
+}
+
+input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
+}
+
+input[aria-invalid="true"] {
+    border-color: var(--error);
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.12);
+}
+
+.field-error {
+    margin: 0;
+    font-size: 0.74rem;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--error);
+}
+
+.field-error:empty {
+    display: none;
+}
+
+/* Toggle password */
+.toggle-pw {
+    position: absolute;
+    right: 6px;
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+}
+
+.toggle-pw:hover {
+    background: rgba(29, 78, 216, 0.09);
+    color: var(--ink);
+}
+
+.toggle-pw:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.toggle-pw .is-hidden {
+    display: none;
+}
+
+/* Checkbox */
+.check-row {
+    margin: 2px 0;
+}
+
+.check-label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--ink-2);
+    cursor: pointer;
+    user-select: none;
+}
+
+.check-label input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.check-box {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    border-radius: 5px;
+    border: 1.5px solid rgba(29, 78, 216, 0.32);
+    background: var(--input-bg);
+    color: #ffffff;
+    display: grid;
+    place-items: center;
+    transition: background-color 130ms ease, border-color 130ms ease;
+}
+
+.check-box svg {
+    opacity: 0;
+    transform: scale(0.7);
+    transition: opacity 110ms ease, transform 150ms var(--ease);
+}
+
+.check-label input:checked + .check-box {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.check-label input:checked + .check-box svg {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.check-label input:focus-visible + .check-box {
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2);
+}
+
+/* Primary Buttons */
+.btn-primary {
+    margin-top: 6px;
+    width: 100%;
+    height: 46px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--accent);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        0 8px 18px -6px rgba(29, 78, 216, 0.5);
+    transition: background-color 140ms ease, transform 140ms var(--ease), box-shadow 140ms ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--accent-h);
+    transform: translateY(-1px);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.18),
+        0 12px 22px -6px rgba(15, 23, 42, 0.45);
+}
+
+.btn-primary:active:not(:disabled) {
+    transform: translateY(1px) scale(0.99);
+}
+
+.btn-primary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}
+
+.btn-primary svg {
+    transition: transform 180ms var(--ease);
+}
+
+.btn-primary:hover:not(:disabled) svg {
+    transform: translateX(3px);
+}
+
+.btn-primary--ocean {
+    background: var(--ocean);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.22),
+        0 8px 18px -6px rgba(2, 132, 199, 0.48);
+}
+
+.btn-primary--ocean:hover:not(:disabled) {
+    background: var(--ocean-h);
+}
+
+.drag-hint {
+    margin: 8px 0 0;
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--ink-3);
+}
+
+.text-link {
+    background: none;
+    border: 0;
+    padding: 2px 4px;
+    margin: -2px -4px;
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--accent);
+    cursor: pointer;
+    transition: color 120ms ease, background-color 120ms ease;
+}
+
+.text-link:hover {
+    color: var(--accent-h);
+    background: rgba(29, 78, 216, 0.09);
+}
+
+.text-link--ocean {
+    color: var(--ocean);
+}
+
+.text-link--ocean:hover {
+    color: var(--ocean-h);
+    background: rgba(2, 132, 199, 0.09);
+}
+
+.text-link:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.card-prompt {
+    margin: 8px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: var(--ink-2);
+}
+
+/* ── FOLIO NAV ────────────────────────────────────────── */
+.deck-folio {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px;
+    border-radius: 999px;
+    background: rgba(13, 30, 66, 0.78);
+    border: 1px solid rgba(96, 165, 250, 0.26);
+    box-shadow: 0 6px 20px -8px rgba(2, 8, 23, 0.65);
+    backdrop-filter: blur(8px);
+}
+
+.folio-pill {
+    padding: 7px 18px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: rgba(191, 219, 254, 0.72);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+}
+
+.folio-pill:hover:not(.is-active) {
+    color: #ffffff;
+}
+
+.folio-pill.is-active {
+    background: var(--accent);
+    color: #ffffff;
+}
+
+.folio-pill:focus-visible {
+    outline: 2px solid var(--sky-l);
+    outline-offset: 2px;
+}
+
+.folio-sep {
+    width: 1px;
+    height: 14px;
+    background: rgba(96, 165, 250, 0.26);
+}
+
+/* ── TOASTS ───────────────────────────────────────────── */
+.auth-toast-stack {
+    position: fixed;
+    top: calc(16px + env(safe-area-inset-top));
+    right: 16px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 340px;
+}
+
+.auth-toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(96, 165, 250, 0.28);
+    color: #f1f5f9;
+    font-size: 0.82rem;
+    box-shadow: 0 10px 26px rgba(2, 8, 23, 0.45);
+    transition: opacity 200ms ease, transform 200ms ease;
+}
+
+.auth-toast.toast-out {
+    opacity: 0;
+    transform: translateY(-6px);
+}
+
+.auth-toast p {
+    margin: 0;
+    flex: 1;
+}
+
+.auth-toast-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #60a5fa;
+    flex-shrink: 0;
+}
+
+.toast-success .auth-toast-dot {
+    background: #4cc38a;
+}
+
+.toast-error .auth-toast-dot {
+    background: #ef4444;
+}
+
+.auth-toast-close {
+    border: 0;
+    background: transparent;
+    color: #94a3b8;
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+/* ── RESPONSIVE ─────────────────────────────────────── */
+@media (max-height: 780px) {
+    body {
+        align-content: start;
+    }
+}
+
+@media (max-width: 480px) {
+    body {
+        align-content: start;
+        padding: calc(16px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));
+    }
+    .stage {
+        gap: 16px;
+    }
+    .deck {
+        min-height: 590px;
+    }
+    .card {
+        padding: 22px 20px 20px;
+    }
+    .card[data-pos="back"] {
+        transform:
+            translate3d(calc(7px + var(--ax)), calc(6px + var(--ay)), calc(-18px + var(--az)))
+            scale(calc(0.976 * var(--as)))
+            rotateZ(calc(1.1deg + var(--arz)))
+            rotateY(var(--ary));
+    }
+    .card-ghost {
+        transform: translate(13px, 10px) scale(0.952) rotate(1.8deg);
+    }
+    h1 {
+        font-size: 1.65rem;
+    }
+    .field-grid-2 {
+        grid-template-columns: 1fr;
+    }
+    input[type="text"],
+    input[type="email"],
+    input[type="password"] {
+        font-size: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .card,
+    .card-main,
+    .btn-primary,
+    .folio-pill,
+    .check-box,
+    .check-box svg,
+    input,
+    .toggle-pw,
+    .text-link,
+    .btn-primary svg {
+        transition-duration: 0.01ms !important;
+    }
+    .btn-primary:hover,
+    .btn-primary:active {
+        transform: none !important;
+    }
+}

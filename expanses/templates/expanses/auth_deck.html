@@ -1,0 +1,341 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{% if initial_mode == 'signup' %}Daftar{% else %}Masuk{% endif %} — DompetKu</title>
+    <meta name="theme-color" content="#071124">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="DompetKu">
+    <link rel="manifest" href="{% url 'expanses:pwa_manifest' %}">
+    <link rel="icon" type="image/svg+xml" href="{% static 'expanses/icons/icon.svg' %}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{% static 'expanses/icons/apple-touch-icon.png' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'expanses/css/auth_deck.css' %}">
+</head>
+<body>
+    {% if messages %}
+    <div class="auth-toast-stack" aria-live="polite">
+        {% for message in messages %}
+        <div class="auth-toast toast-{{ message.tags|default:'info' }}" role="status">
+            <span class="auth-toast-dot" aria-hidden="true"></span>
+            <p>{{ message }}</p>
+            <button type="button" class="auth-toast-close" aria-label="Tutup">&times;</button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <main class="stage">
+        <div class="deck" id="deck"
+             data-initial-mode="{{ initial_mode|default:'signin' }}"
+             data-login-url="{% url 'expanses:login' %}"
+             data-register-url="{% url 'expanses:register' %}"
+             aria-label="Kartu masuk dan daftar DompetKu">
+            <div class="deck-shadow" aria-hidden="true"></div>
+            <div class="card-ghost" id="ghostCard" aria-hidden="true"></div>
+
+            <!-- KARTU 1: MASUK (FOLIO I) -->
+            <section class="card card--signin"
+                     id="signinCard"
+                     data-pos="{% if initial_mode == 'signup' %}back{% else %}front{% endif %}"
+                     data-card="signin"
+                     aria-label="Masuk ke DompetKu">
+                <div class="card-edge" aria-hidden="true"></div>
+                <button type="button"
+                        class="card-veil"
+                        data-activate="signin"
+                        aria-label="Pindah ke kartu Masuk"
+                        {% if initial_mode != 'signup' %}disabled tabindex="-1" aria-hidden="true"{% endif %}></button>
+
+                <div class="card-main" id="signinMain" {% if initial_mode == 'signup' %}inert{% endif %}>
+                    <header class="card-header">
+                        <div class="brand">
+                            <span class="brand-mark" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none">
+                                    <rect x="2" y="4" width="16" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                                    <path d="M13 10h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                                    <circle cx="13" cy="10" r="1.4" fill="currentColor"/>
+                                </svg>
+                            </span>
+                            <span class="brand-name">DOMPETKU</span>
+                        </div>
+                        <span class="folio-stamp" aria-hidden="true">FOLIO I</span>
+                    </header>
+
+                    <div class="card-intro">
+                        <p class="eyebrow">Buku kas pribadi</p>
+                        <h1>Selamat datang kembali.</h1>
+                        <p class="subtitle">Masuk untuk memantau saldo dan catatan harianmu.</p>
+                    </div>
+
+                    {% if login_form.non_field_errors %}
+                    <div class="form-alert" role="alert">
+                        {% for err in login_form.non_field_errors %}
+                        <p>{{ err }}</p>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <form class="auth-form" id="signinForm" method="post" action="{% url 'expanses:login' %}" novalidate>
+                        {% csrf_token %}
+                        {% if next %}
+                        <input type="hidden" name="next" value="{{ next }}">
+                        {% endif %}
+
+                        <div class="field">
+                            <label for="si-username">Username</label>
+                            <div class="input-wrap">
+                                <input id="si-username"
+                                       name="username"
+                                       type="text"
+                                       autocomplete="username"
+                                       value="{{ login_form.username.value|default:'' }}"
+                                       placeholder="Contoh: imam"
+                                       required
+                                       {% if login_form.username.errors %}aria-invalid="true"{% endif %}
+                                       aria-describedby="si-username-error">
+                            </div>
+                            <p class="field-error" id="si-username-error" aria-live="polite">{% if login_form.username.errors %}{{ login_form.username.errors.0 }}{% endif %}</p>
+                        </div>
+
+                        <div class="field">
+                            <div class="field-row">
+                                <label for="si-password">Password</label>
+                            </div>
+                            <div class="input-wrap">
+                                <input id="si-password"
+                                       name="password"
+                                       type="password"
+                                       class="has-toggle"
+                                       autocomplete="current-password"
+                                       placeholder="Masukkan password"
+                                       required
+                                       {% if login_form.password.errors %}aria-invalid="true"{% endif %}
+                                       aria-describedby="si-password-error">
+                                <button type="button" class="toggle-pw" data-target="si-password"
+                                        aria-label="Tampilkan password" aria-pressed="false">
+                                    <svg class="eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    <svg class="eye-closed is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                                        <line x1="1" y1="1" x2="23" y2="23"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <p class="field-error" id="si-password-error" aria-live="polite">{% if login_form.password.errors %}{{ login_form.password.errors.0 }}{% endif %}</p>
+                        </div>
+
+                        <div class="check-row">
+                            <label class="check-label">
+                                <input type="checkbox" name="remember_me" id="rememberMe" value="1" checked>
+                                <span class="check-box" aria-hidden="true">
+                                    <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="2 6.5 4.8 9.2 10 3"/>
+                                    </svg>
+                                </span>
+                                <span>Tetap masuk di perangkat ini</span>
+                            </label>
+                        </div>
+
+                        <button type="submit" class="btn-primary">
+                            <span class="btn-label">Masuk</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="5" y1="12" x2="19" y2="12"/>
+                                <polyline points="12 5 19 12 12 19"/>
+                            </svg>
+                        </button>
+
+                        <p class="drag-hint">Geser kartu ke samping atau klik tab di bawah untuk mendaftar</p>
+
+                        <p class="card-prompt">
+                            Belum punya akun?
+                            <button type="button" class="text-link" data-switch="signup">Buat akun</button>
+                        </p>
+                    </form>
+                </div>
+            </section>
+
+            <!-- KARTU 2: DAFTAR (FOLIO II) -->
+            <section class="card card--signup"
+                     id="signupCard"
+                     data-pos="{% if initial_mode == 'signup' %}front{% else %}back{% endif %}"
+                     data-card="signup"
+                     aria-label="Buat Akun DompetKu">
+                <div class="card-edge" aria-hidden="true"></div>
+                <button type="button"
+                        class="card-veil"
+                        data-activate="signup"
+                        aria-label="Pindah ke kartu Daftar"
+                        {% if initial_mode == 'signup' %}disabled tabindex="-1" aria-hidden="true"{% endif %}></button>
+
+                <div class="card-main" id="signupMain" {% if initial_mode != 'signup' %}inert{% endif %}>
+                    <header class="card-header">
+                        <div class="brand">
+                            <span class="brand-mark brand-mark--ocean" aria-hidden="true">
+                                <svg width="15" height="15" viewBox="0 0 20 20" fill="none">
+                                    <rect x="2" y="4" width="16" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                                    <path d="M13 10h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                                    <circle cx="13" cy="10" r="1.4" fill="currentColor"/>
+                                </svg>
+                            </span>
+                            <span class="brand-name">DOMPETKU</span>
+                        </div>
+                        <span class="folio-stamp" aria-hidden="true">FOLIO II</span>
+                    </header>
+
+                    <div class="card-intro">
+                        <p class="eyebrow eyebrow--ocean">Mulai baru</p>
+                        <h1>Buat buku kasmu<br>sendiri.</h1>
+                        <p class="subtitle">Daftar gratis untuk mencatat uang saku dan pengeluaran.</p>
+                    </div>
+
+                    {% if register_form.non_field_errors %}
+                    <div class="form-alert" role="alert">
+                        {% for err in register_form.non_field_errors %}
+                        <p>{{ err }}</p>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <form class="auth-form" id="signupForm" method="post" action="{% url 'expanses:register' %}" novalidate>
+                        {% csrf_token %}
+
+                        <div class="field-grid-2">
+                            <div class="field">
+                                <label for="su-username">Username</label>
+                                <div class="input-wrap">
+                                    <input id="su-username"
+                                           name="username"
+                                           type="text"
+                                           autocomplete="username"
+                                           value="{{ register_form.username.value|default:'' }}"
+                                           placeholder="imam_26"
+                                           required
+                                           {% if register_form.username.errors %}aria-invalid="true"{% endif %}
+                                           aria-describedby="su-username-error">
+                                </div>
+                                <p class="field-error" id="su-username-error" aria-live="polite">{% if register_form.username.errors %}{{ register_form.username.errors.0 }}{% endif %}</p>
+                            </div>
+
+                            <div class="field">
+                                <label for="su-name">Nama <span class="opt">(opsional)</span></label>
+                                <div class="input-wrap">
+                                    <input id="su-name"
+                                           name="first_name"
+                                           type="text"
+                                           autocomplete="given-name"
+                                           value="{{ register_form.first_name.value|default:'' }}"
+                                           placeholder="Imam">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="field">
+                            <label for="su-email">Email <span class="opt">(opsional)</span></label>
+                            <div class="input-wrap">
+                                <input id="su-email"
+                                       name="email"
+                                       type="email"
+                                       autocomplete="email"
+                                       value="{{ register_form.email.value|default:'' }}"
+                                       placeholder="nama@email.com"
+                                       {% if register_form.email.errors %}aria-invalid="true"{% endif %}
+                                       aria-describedby="su-email-error">
+                            </div>
+                            <p class="field-error" id="su-email-error" aria-live="polite">{% if register_form.email.errors %}{{ register_form.email.errors.0 }}{% endif %}</p>
+                        </div>
+
+                        <div class="field">
+                            <label for="su-password">Password</label>
+                            <div class="input-wrap">
+                                <input id="su-password"
+                                       name="password1"
+                                       type="password"
+                                       class="has-toggle"
+                                       autocomplete="new-password"
+                                       placeholder="Minimal 8 karakter"
+                                       required
+                                       minlength="8"
+                                       {% if register_form.password1.errors %}aria-invalid="true"{% endif %}
+                                       aria-describedby="su-password-error">
+                                <button type="button" class="toggle-pw" data-target="su-password"
+                                        aria-label="Tampilkan password" aria-pressed="false">
+                                    <svg class="eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    <svg class="eye-closed is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                                        <line x1="1" y1="1" x2="23" y2="23"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <p class="field-error" id="su-password-error" aria-live="polite">{% if register_form.password1.errors %}{{ register_form.password1.errors.0 }}{% endif %}</p>
+                        </div>
+
+                        <div class="field">
+                            <label for="su-confirm">Konfirmasi password</label>
+                            <div class="input-wrap">
+                                <input id="su-confirm"
+                                       name="password2"
+                                       type="password"
+                                       class="has-toggle"
+                                       autocomplete="new-password"
+                                       placeholder="Ulangi password"
+                                       required
+                                       {% if register_form.password2.errors %}aria-invalid="true"{% endif %}
+                                       aria-describedby="su-confirm-error">
+                                <button type="button" class="toggle-pw" data-target="su-confirm"
+                                        aria-label="Tampilkan password" aria-pressed="false">
+                                    <svg class="eye-open" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                        <circle cx="12" cy="12" r="3"/>
+                                    </svg>
+                                    <svg class="eye-closed is-hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                                        <line x1="1" y1="1" x2="23" y2="23"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <p class="field-error" id="su-confirm-error" aria-live="polite">{% if register_form.password2.errors %}{{ register_form.password2.errors.0 }}{% endif %}</p>
+                        </div>
+
+                        <button type="submit" class="btn-primary btn-primary--ocean">
+                            <span class="btn-label">Buat Akun</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="5" y1="12" x2="19" y2="12"/>
+                                <polyline points="12 5 19 12 12 19"/>
+                            </svg>
+                        </button>
+
+                        <p class="card-prompt">
+                            Sudah punya akun?
+                            <button type="button" class="text-link text-link--ocean" data-switch="signin">Masuk</button>
+                        </p>
+                    </form>
+                </div>
+            </section>
+        </div>
+
+        <nav class="deck-folio" aria-label="Navigasi kartu autentikasi">
+            <button type="button"
+                    class="folio-pill {% if initial_mode != 'signup' %}is-active{% endif %}"
+                    data-switch="signin"
+                    aria-pressed="{% if initial_mode != 'signup' %}true{% else %}false{% endif %}">Masuk</button>
+            <span class="folio-sep" aria-hidden="true"></span>
+            <button type="button"
+                    class="folio-pill {% if initial_mode == 'signup' %}is-active{% endif %}"
+                    data-switch="signup"
+                    aria-pressed="{% if initial_mode == 'signup' %}true{% else %}false{% endif %}">Buat Akun</button>
+        </nav>
+    </main>
+
+    <script src="{% static 'expanses/js/auth_deck.js' %}" defer></script>
+</body>
+</html>

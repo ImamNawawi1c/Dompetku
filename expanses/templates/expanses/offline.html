@@ -1,0 +1,25 @@
+{% extends "expanses/base.html" %}
+
+{% block title %}DompetKu — Sedang Offline{% endblock %}
+
+{% block content %}
+<main class="container offline-shell">
+    <section class="panel offline-card">
+        <div class="brand-mark offline-mark" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none">
+                <rect x="2" y="4" width="16" height="12" rx="3" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M13 10h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <circle cx="13" cy="10" r="1.25" fill="currentColor"/>
+            </svg>
+        </div>
+        <h1>Tidak terhubung ke server</h1>
+        <p>
+            Pastikan HP terhubung ke Wi-Fi yang sama dengan server DompetKu atau jaringan internet sedang aktif, lalu coba muat ulang.
+        </p>
+        <div class="offline-actions">
+            <button type="button" class="btn btn-primary" onclick="window.location.reload()">Coba lagi</button>
+            <a href="/" class="btn btn-secondary">Kembali ke beranda</a>
+        </div>
+    </section>
+</main>
+{% endblock %}

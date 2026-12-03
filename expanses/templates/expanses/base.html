@@ -1,0 +1,54 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{% block title %}DompetKu — Catatan Pengeluaran Harian{% endblock %}</title>
+    <meta name="description" content="Pencatat uang saku dan pengeluaran harian pribadi">
+    <meta name="theme-color" id="metaThemeColor" content="#ffffff">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="DompetKu">
+    <link rel="manifest" href="{% url 'expanses:pwa_manifest' %}">
+    <link rel="icon" type="image/svg+xml" href="{% static 'expanses/icons/icon.svg' %}">
+    <link rel="icon" type="image/png" sizes="192x192" href="{% static 'expanses/icons/icon-192.png' %}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{% static 'expanses/icons/apple-touch-icon.png' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'expanses/css/style.css' %}">
+    <script>
+        (function () {
+            const saved = localStorage.getItem("dompetku_theme");
+            if (saved === "dark" || saved === "light") {
+                document.documentElement.setAttribute("data-theme", saved);
+                const meta = document.getElementById("metaThemeColor");
+                if (meta) meta.setAttribute("content", saved === "dark" ? "#11141c" : "#ffffff");
+            }
+        })();
+    </script>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    {% block content %}{% endblock %}
+
+    {% if messages %}
+    <div class="toast-stack" id="toastStack" aria-live="polite">
+        {% for message in messages %}
+        <div class="toast toast-{{ message.tags|default:'info' }}" role="status">
+            <span class="toast-dot" aria-hidden="true"></span>
+            <p class="toast-text">{{ message }}</p>
+            <button type="button" class="toast-close" aria-label="Tutup notifikasi">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>
