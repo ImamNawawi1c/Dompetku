@@ -1,0 +1,173 @@
+{% extends "expanses/base.html" %}
+{% load static %}
+
+{% block title %}Admin DompetKu{% endblock %}
+
+{% block content %}
+<header class="topbar">
+    <div class="container topbar-inner">
+        <div class="topbar-left">
+            <a href="{% url 'expanses:dashboard' %}" class="brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none">
+                        <rect x="2" y="4" width="16" height="12" rx="3" stroke="currentColor" stroke-width="1.6"/>
+                        <path d="M13 10h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                        <circle cx="13" cy="10" r="1.25" fill="currentColor"/>
+                    </svg>
+                </span>
+                <span class="brand-name">DompetKu</span>
+            </a>
+            <span class="topbar-divider" aria-hidden="true"></span>
+            <span class="admin-badge">Admin</span>
+        </div>
+
+        <div class="topbar-actions">
+            <button type="button" class="icon-btn" id="themeToggle" title="Ganti tema terang atau gelap" aria-label="Ganti tema">
+                <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+                <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+            </button>
+
+            <a href="/admin/" class="btn btn-secondary">Kelola lanjutan</a>
+            <a href="{% url 'expanses:dashboard' %}" class="btn btn-primary">Kembali ke dashboard</a>
+        </div>
+    </div>
+</header>
+
+<main class="container main-content">
+    <section class="page-header">
+        <div class="page-title-block">
+            <span class="page-kicker">Panel pengelola</span>
+            <h1 class="page-title">Admin DompetKu</h1>
+        </div>
+    </section>
+
+    <section class="stat-grid" aria-label="Ringkasan sistem">
+        <article class="stat-card">
+            <span class="stat-label">Total pengguna</span>
+            <div class="stat-value mono">{{ total_users }}</div>
+            <div class="stat-foot">Akun terdaftar</div>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Total uang masuk</span>
+            <div class="stat-value mono">{{ total_income_rupiah }}</div>
+            <div class="stat-foot">Akumulasi seluruh pengguna</div>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Total pengeluaran</span>
+            <div class="stat-value mono">{{ total_expense_rupiah }}</div>
+            <div class="stat-foot">Akumulasi seluruh pengguna</div>
+        </article>
+        <article class="stat-card">
+            <span class="stat-label">Total transaksi</span>
+            <div class="stat-value mono">{{ total_tx_count }}</div>
+            <div class="stat-foot">Masuk dan keluar</div>
+        </article>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <div>
+                <h2 class="panel-title">Daftar pengguna</h2>
+                <p class="panel-subtitle">Ringkasan akun dan saldo masing-masing pengguna</p>
+            </div>
+        </div>
+
+        <div class="table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Nama</th>
+                        <th>Email</th>
+                        <th>Peran</th>
+                        <th class="num-col">Transaksi</th>
+                        <th class="num-col">Saldo</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in user_rows %}
+                    <tr>
+                        <td class="mono">{{ u.username }}</td>
+                        <td>{{ u.full_name }}</td>
+                        <td class="text-muted">{{ u.email }}</td>
+                        <td>
+                            {% if u.is_superuser %}
+                            <span class="role-tag role-admin">Superuser</span>
+                            {% elif u.is_staff %}
+                            <span class="role-tag role-admin">Admin</span>
+                            {% else %}
+                            <span class="role-tag">Pengguna</span>
+                            {% endif %}
+                        </td>
+                        <td class="num-col mono">{{ u.tx_count }}</td>
+                        <td class="num-col mono">{{ u.balance_rupiah }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <div>
+                <h2 class="panel-title">Pengeluaran terbaru</h2>
+                <p class="panel-subtitle">15 catatan pengeluaran terakhir lintas pengguna</p>
+            </div>
+        </div>
+
+        {% if recent_expenses %}
+        <div class="table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Pengguna</th>
+                        <th>Nama pengeluaran</th>
+                        <th>Kategori</th>
+                        <th>Tanggal</th>
+                        <th class="num-col">Nominal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for exp in recent_expenses %}
+                    <tr>
+                        <td class="mono">{{ exp.user.username|default:"-" }}</td>
+                        <td>{{ exp.title }}</td>
+                        <td class="text-muted">{{ exp.get_category_display }}</td>
+                        <td class="mono text-muted">{{ exp.date|date:"d M Y" }}</td>
+                        <td class="num-col mono">{{ exp.amount_rupiah }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <h3>Belum ada pengeluaran</h3>
+            <p>Belum ada catatan pengeluaran dari pengguna mana pun</p>
+        </div>
+        {% endif %}
+    </section>
+</main>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const toggle = document.getElementById("themeToggle");
+    const meta = document.getElementById("metaThemeColor");
+    if (toggle) {
+        toggle.addEventListener("click", () => {
+            const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+            document.documentElement.setAttribute("data-theme", next);
+            localStorage.setItem("dompetku_theme", next);
+            if (meta) meta.setAttribute("content", next === "dark" ? "#11141c" : "#ffffff");
+        });
+    }
+})();
+</script>
+{% endblock %}

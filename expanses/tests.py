@@ -288,3 +288,27 @@ class AuthAndDashboardTests(TestCase):
         offline_resp = self.client.get(reverse("expanses:pwa_offline"))
         self.assertEqual(offline_resp.status_code, 200)
         self.assertContains(offline_resp, "Tidak terhubung ke server")
+
+    def test_admin_panel_access_control(self):
+        admin_url = reverse("expanses:admin_panel")
+
+        # User biasa diarahkan kembali ke dashboard dan tidak melihat tombol Admin DompetKu
+        dash_resp = self.client.get(self.url)
+        self.assertNotContains(dash_resp, "Admin DompetKu")
+        denied_resp = self.client.get(admin_url)
+        self.assertEqual(denied_resp.status_code, 302)
+
+        # Superuser dapat mengakses Admin DompetKu
+        admin_user = User.objects.create_superuser(
+            username="founder_imam",
+            email="imam@example.com",
+            password="PasswordKuat123!",
+        )
+        self.client.force_login(admin_user)
+        dash_admin = self.client.get(self.url)
+        self.assertContains(dash_admin, "Admin DompetKu")
+
+        panel_resp = self.client.get(admin_url)
+        self.assertEqual(panel_resp.status_code, 200)
+        self.assertContains(panel_resp, "Admin DompetKu")
+        self.assertContains(panel_resp, "founder_imam")

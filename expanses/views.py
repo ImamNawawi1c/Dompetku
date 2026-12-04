@@ -3,8 +3,8 @@ from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from django.contrib import messages
-from django.contrib.auth import login, logout
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth import get_user_model, login, logout
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.db.models import Count, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -698,5 +698,49 @@ def pwa_service_worker(request):
 @require_GET
 def pwa_offline(request):
     return render(request, "expanses/offline.html")
+
+
+@login_required
+@user_passes_test(lambda u: u.is_staff, login_url="expanses:dashboard")
+def admin_panel(request):
+    User = get_user_model()
+    users_qs = User.objects.order_by("-date_joined")
+
+    total_users = users_qs.count()
+    total_income_all = Income.objects.aggregate(total=Sum("amount"))["total"] or 0
+    total_expense_all = Expense.objects.aggregate(total=Sum("amount"))["total"] or 0
+    total_tx_count = Expense.objects.count() + Income.objects.count()
+
+    user_rows = []
+    for u in users_qs:
+        u_inc = Income.objects.filter(user=u).aggregate(total=Sum("amount"))["total"] or 0
+        u_exp = Expense.objects.filter(user=u).aggregate(total=Sum("amount"))["total"] or 0
+        u_tx = Expense.objects.filter(user=u).count() + Income.objects.filter(user=u).count()
+        user_rows.append(
+            {
+                "id": u.id,
+                "username": u.username,
+                "full_name": u.first_name or "-",
+                "email": u.email or "-",
+                "is_superuser": u.is_superuser,
+                "is_staff": u.is_staff,
+                "balance_rupiah": format_rupiah(u_inc - u_exp),
+                "tx_count": u_tx,
+                "date_joined": u.date_joined,
+                "last_login": u.last_login,
+            }
+        )
+
+    recent_expenses = Expense.objects.select_related("user").order_by("-date", "-id")[:15]
+
+    context = {
+        "total_users": total_users,
+        "total_income_rupiah": format_rupiah(total_income_all),
+        "total_expense_rupiah": format_rupiah(total_expense_all),
+        "total_tx_count": total_tx_count,
+        "user_rows": user_rows,
+        "recent_expenses": recent_expenses,
+    }
+    return render(request, "expanses/admin_panel.html", context)
 
 

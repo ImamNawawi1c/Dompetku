@@ -9,6 +9,7 @@ urlpatterns = [
     path("masuk/", views.login_view, name="login"),
     path("daftar/", views.register_view, name="register"),
     path("keluar/", views.logout_view, name="logout"),
+    path("panel-admin/", views.admin_panel, name="admin_panel"),
     path("tambah/", views.expense_create, name="expense_create"),
     path("ubah/<int:pk>/", views.expense_update, name="expense_update"),
     path("hapus/<int:pk>/", views.expense_delete, name="expense_delete"),
