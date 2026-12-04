@@ -31,7 +31,6 @@
                 </svg>
             </button>
 
-            <a href="/admin/" class="btn btn-secondary">Kelola lanjutan</a>
             <a href="{% url 'expanses:dashboard' %}" class="btn btn-primary">Kembali ke dashboard</a>
         </div>
     </div>
@@ -71,8 +70,8 @@
     <section class="panel">
         <div class="panel-header">
             <div>
-                <h2 class="panel-title">Daftar pengguna</h2>
-                <p class="panel-subtitle">Ringkasan akun dan saldo masing-masing pengguna</p>
+                <h2 class="panel-title">Kelola pengguna</h2>
+                <p class="panel-subtitle">Atur peran admin, reset password, atau hapus akun</p>
             </div>
         </div>
 
@@ -86,6 +85,7 @@
                         <th>Peran</th>
                         <th class="num-col">Transaksi</th>
                         <th class="num-col">Saldo</th>
+                        <th class="num-col">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -105,6 +105,30 @@
                         </td>
                         <td class="num-col mono">{{ u.tx_count }}</td>
                         <td class="num-col mono">{{ u.balance_rupiah }}</td>
+                        <td class="num-col">
+                            <div class="row-actions">
+                                <button type="button"
+                                        class="mini-btn"
+                                        data-reset-pw-url="{% url 'expanses:admin_reset_password' u.id %}"
+                                        data-username="{{ u.username }}">Reset password</button>
+                                {% if u.id != request.user.id %}
+                                <form method="post" action="{% url 'expanses:admin_toggle_staff' u.id %}" style="display:inline;">
+                                    {% csrf_token %}
+                                    <button type="submit" class="mini-btn">
+                                        {% if u.is_staff %}Cabut admin{% else %}Jadikan admin{% endif %}
+                                    </button>
+                                </form>
+                                <button type="button"
+                                        class="row-btn delete-btn"
+                                        data-delete-user-url="{% url 'expanses:admin_delete_user' u.id %}"
+                                        data-username="{{ u.username }}"
+                                        title="Hapus akun {{ u.username }}"
+                                        aria-label="Hapus akun {{ u.username }}">
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -130,6 +154,7 @@
                         <th>Kategori</th>
                         <th>Tanggal</th>
                         <th class="num-col">Nominal</th>
+                        <th class="num-col">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -140,6 +165,14 @@
                         <td class="text-muted">{{ exp.get_category_display }}</td>
                         <td class="mono text-muted">{{ exp.date|date:"d M Y" }}</td>
                         <td class="num-col mono">{{ exp.amount_rupiah }}</td>
+                        <td class="num-col">
+                            <form method="post" action="{% url 'expanses:admin_delete_expense' exp.id %}" style="display:inline;">
+                                {% csrf_token %}
+                                <button type="submit" class="row-btn delete-btn" title="Hapus pengeluaran" aria-label="Hapus {{ exp.title }}">
+                                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                </button>
+                            </form>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -153,6 +186,54 @@
         {% endif %}
     </section>
 </main>
+
+<!-- Modal: Reset Password Pengguna -->
+<div class="modal-backdrop" id="resetPwModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="resetPwTitle">
+    <div class="modal-card modal-sm">
+        <div class="modal-header">
+            <div>
+                <h2 id="resetPwTitle">Reset password</h2>
+                <p id="resetPwSub">Atur password baru untuk pengguna</p>
+            </div>
+            <button type="button" class="modal-close" data-close-modal aria-label="Tutup">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <form method="post" id="resetPwForm">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="id_new_password">Password baru</label>
+                <input type="password" name="new_password" id="id_new_password" minlength="8" required placeholder="Minimal 8 karakter">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                <button type="submit" class="btn btn-primary">Simpan password</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Konfirmasi Hapus Akun -->
+<div class="modal-backdrop" id="deleteUserModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="deleteUserTitle">
+    <div class="modal-card modal-sm">
+        <div class="modal-header">
+            <div>
+                <h2 id="deleteUserTitle">Hapus akun</h2>
+            </div>
+            <button type="button" class="modal-close" data-close-modal aria-label="Tutup">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <p class="delete-desc" id="deleteUserDesc">Akun dan seluruh transaksinya akan dihapus permanen.</p>
+        <form method="post" id="deleteUserForm">
+            {% csrf_token %}
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                <button type="submit" class="btn btn-danger">Hapus akun</button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
@@ -168,6 +249,59 @@
             if (meta) meta.setAttribute("content", next === "dark" ? "#11141c" : "#ffffff");
         });
     }
+
+    const resetModal = document.getElementById("resetPwModal");
+    const resetForm = document.getElementById("resetPwForm");
+    const resetSub = document.getElementById("resetPwSub");
+    const pwInput = document.getElementById("id_new_password");
+
+    const delModal = document.getElementById("deleteUserModal");
+    const delForm = document.getElementById("deleteUserForm");
+    const delDesc = document.getElementById("deleteUserDesc");
+
+    function closeAll() {
+        [resetModal, delModal].forEach((m) => {
+            if (!m) return;
+            m.classList.remove("open");
+            m.setAttribute("aria-hidden", "true");
+        });
+        document.body.style.overflow = "";
+    }
+
+    document.querySelectorAll("[data-reset-pw-url]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            resetForm.action = btn.dataset.resetPwUrl;
+            resetSub.textContent = "Password baru untuk @" + btn.dataset.username;
+            pwInput.value = "";
+            resetModal.classList.add("open");
+            resetModal.setAttribute("aria-hidden", "false");
+            document.body.style.overflow = "hidden";
+            setTimeout(() => pwInput.focus(), 80);
+        });
+    });
+
+    document.querySelectorAll("[data-delete-user-url]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            delForm.action = btn.dataset.deleteUserUrl;
+            delDesc.textContent = "Akun @" + btn.dataset.username + " beserta seluruh transaksinya akan dihapus permanen.";
+            delModal.classList.add("open");
+            delModal.setAttribute("aria-hidden", "false");
+            document.body.style.overflow = "hidden";
+        });
+    });
+
+    document.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", closeAll));
+    [resetModal, delModal].forEach((m) => {
+        if (m) m.addEventListener("click", (e) => { if (e.target === m) closeAll(); });
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAll(); });
+
+    document.querySelectorAll(".toast").forEach((toast) => {
+        const closeBtn = toast.querySelector(".toast-close");
+        const dismiss = () => { toast.classList.add("toast-out"); setTimeout(() => toast.remove(), 220); };
+        if (closeBtn) closeBtn.addEventListener("click", dismiss);
+        setTimeout(dismiss, 4200);
+    });
 })();
 </script>
 {% endblock %}

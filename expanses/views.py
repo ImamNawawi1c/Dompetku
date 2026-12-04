@@ -744,3 +744,61 @@ def admin_panel(request):
     return render(request, "expanses/admin_panel.html", context)
 
 
+@login_required
+@user_passes_test(lambda u: u.is_staff, login_url="expanses:dashboard")
+@require_POST
+def admin_toggle_staff(request, user_id: int):
+    User = get_user_model()
+    target = get_object_or_404(User, pk=user_id)
+    if target == request.user:
+        messages.error(request, "Kamu tidak bisa mengubah status admin akunmu sendiri.")
+        return redirect("expanses:admin_panel")
+    target.is_staff = not target.is_staff
+    target.save(update_fields=["is_staff"])
+    status_txt = "Admin" if target.is_staff else "Pengguna biasa"
+    messages.success(request, f"Peran '{target.username}' diubah menjadi {status_txt}.")
+    return redirect("expanses:admin_panel")
+
+
+@login_required
+@user_passes_test(lambda u: u.is_staff, login_url="expanses:dashboard")
+@require_POST
+def admin_reset_password(request, user_id: int):
+    User = get_user_model()
+    target = get_object_or_404(User, pk=user_id)
+    new_pw = (request.POST.get("new_password") or "").strip()
+    if len(new_pw) < 8:
+        messages.error(request, "Password baru minimal 8 karakter.")
+        return redirect("expanses:admin_panel")
+    target.set_password(new_pw)
+    target.save(update_fields=["password"])
+    messages.success(request, f"Password untuk '{target.username}' berhasil diperbarui.")
+    return redirect("expanses:admin_panel")
+
+
+@login_required
+@user_passes_test(lambda u: u.is_staff, login_url="expanses:dashboard")
+@require_POST
+def admin_delete_user(request, user_id: int):
+    User = get_user_model()
+    target = get_object_or_404(User, pk=user_id)
+    if target == request.user:
+        messages.error(request, "Kamu tidak bisa menghapus akun yang sedang dipakai.")
+        return redirect("expanses:admin_panel")
+    username = target.username
+    target.delete()
+    messages.info(request, f"Akun '{username}' beserta datanya telah dihapus.")
+    return redirect("expanses:admin_panel")
+
+
+@login_required
+@user_passes_test(lambda u: u.is_staff, login_url="expanses:dashboard")
+@require_POST
+def admin_delete_expense(request, pk: int):
+    exp = get_object_or_404(Expense, pk=pk)
+    title = exp.title
+    exp.delete()
+    messages.info(request, f"Pengeluaran '{title}' telah dihapus.")
+    return redirect("expanses:admin_panel")
+
+
