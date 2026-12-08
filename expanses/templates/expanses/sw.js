@@ -1,4 +1,4 @@
-const CACHE_NAME = "dompetku-shell-v1";
+const CACHE_NAME = "dompetku-shell-v2";
 const PRECACHE_URLS = [
     "{{ static_css }}",
     "{{ static_js }}",

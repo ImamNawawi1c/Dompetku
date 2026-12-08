@@ -1,0 +1,98 @@
+<script>
+    (function () {
+        try {
+            if (sessionStorage.getItem("dompetku_splash_shown") === "1") {
+                document.documentElement.classList.add("splash-skip");
+            }
+        } catch (_) {}
+    })();
+</script>
+<style>
+    .splash-skip #appSplash { display: none !important; }
+    #appSplash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background-color: #071124;
+        background-image:
+            radial-gradient(ellipse 56% 36% at 35% 18%, rgba(16, 185, 129, 0.16), transparent 65%),
+            radial-gradient(ellipse 62% 42% at 68% 24%, rgba(29, 78, 216, 0.28), transparent 68%);
+        color: #eef0f5;
+        font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        opacity: 1;
+        transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    #appSplash.is-leaving {
+        opacity: 0;
+        transform: scale(1.015);
+        pointer-events: none;
+    }
+    .splash-inner {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        text-align: center;
+    }
+    .splash-emblem {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        background: linear-gradient(148deg, #2563eb 0%, #1d4ed8 55%, #172554 100%);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow: 0 16px 32px rgba(2, 8, 23, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        display: grid;
+        place-items: center;
+        color: #ffffff;
+    }
+    .splash-emblem svg {
+        width: 32px;
+        height: 32px;
+    }
+    .splash-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+    .splash-title {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: #eef0f5;
+    }
+    .splash-sub {
+        font-size: 13px;
+        color: #94a3b8;
+    }
+    .splash-rail {
+        width: 148px;
+        height: 3px;
+        border-radius: 2px;
+        background: rgba(238, 240, 245, 0.12);
+        overflow: hidden;
+        margin-top: 4px;
+    }
+    .splash-bar {
+        width: 100%;
+        height: 100%;
+        border-radius: 2px;
+        background: linear-gradient(90deg, #10b981 0%, #0ea5e9 50%, #2563eb 100%);
+        transform-origin: left center;
+        transform: scaleX(0);
+        animation: splashFill 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes splashFill {
+        0% { transform: scaleX(0.08); }
+        60% { transform: scaleX(0.76); }
+        100% { transform: scaleX(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        #appSplash { transition-duration: 0.01ms; }
+        .splash-bar { animation: none; transform: scaleX(1); }
+    }
+</style>

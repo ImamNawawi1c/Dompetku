@@ -29,9 +29,11 @@
             }
         })();
     </script>
+    {% include "expanses/_splash_head.html" %}
     {% block extra_head %}{% endblock %}
 </head>
 <body>
+    {% include "expanses/_splash.html" %}
     {% block content %}{% endblock %}
 
     {% if messages %}

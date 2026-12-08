@@ -775,8 +775,8 @@ def pwa_manifest(request):
         "scope": "/",
         "display": "standalone",
         "orientation": "portrait-primary",
-        "background_color": "#f5f7fa",
-        "theme_color": "#1d4ed8",
+        "background_color": "#071124",
+        "theme_color": "#071124",
         "icons": [
             {
                 "src": static("expanses/icons/icon-192.png"),

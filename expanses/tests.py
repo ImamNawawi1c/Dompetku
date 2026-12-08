@@ -278,7 +278,12 @@ class AuthAndDashboardTests(TestCase):
         data = manifest_resp.json()
         self.assertEqual(data["short_name"], "DompetKu")
         self.assertEqual(data["display"], "standalone")
+        self.assertEqual(data["background_color"], "#071124")
         self.assertTrue(len(data["icons"]) >= 2)
+
+        login_resp = self.client.get(reverse("expanses:login"))
+        self.assertEqual(login_resp.status_code, 200)
+        self.assertContains(login_resp, 'id="appSplash"')
 
         sw_resp = self.client.get(reverse("expanses:pwa_sw"))
         self.assertEqual(sw_resp.status_code, 200)

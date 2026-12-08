@@ -1,0 +1,56 @@
+<div id="appSplash" role="presentation" aria-hidden="true">
+    <div class="splash-inner">
+        <div class="splash-emblem">
+            <svg viewBox="0 0 20 20" fill="none">
+                <rect x="2" y="4" width="16" height="12" rx="3" stroke="currentColor" stroke-width="1.6"/>
+                <path d="M13 10h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <circle cx="13" cy="10" r="1.25" fill="currentColor"/>
+            </svg>
+        </div>
+        <div class="splash-copy">
+            <span class="splash-title">DompetKu</span>
+            <span class="splash-sub">Buku kas harian</span>
+        </div>
+        <div class="splash-rail">
+            <div class="splash-bar"></div>
+        </div>
+    </div>
+</div>
+<script>
+    (function () {
+        const splash = document.getElementById("appSplash");
+        if (!splash) return;
+        if (document.documentElement.classList.contains("splash-skip")) {
+            splash.remove();
+            return;
+        }
+        const startedAt = performance.now();
+        const minDuration = 580;
+        let dismissed = false;
+
+        function hideSplash() {
+            if (dismissed) return;
+            dismissed = true;
+            try {
+                sessionStorage.setItem("dompetku_splash_shown", "1");
+            } catch (_) {}
+            splash.classList.add("is-leaving");
+            window.setTimeout(function () {
+                splash.remove();
+            }, 300);
+        }
+
+        function scheduleHide() {
+            const elapsed = performance.now() - startedAt;
+            const wait = Math.max(0, minDuration - elapsed);
+            window.setTimeout(hideSplash, wait);
+        }
+
+        if (document.readyState === "complete") {
+            scheduleHide();
+        } else {
+            window.addEventListener("load", scheduleHide, { once: true });
+            window.setTimeout(hideSplash, 1400);
+        }
+    })();
+</script>
