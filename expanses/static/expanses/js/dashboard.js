@@ -228,8 +228,30 @@
         });
     });
 
-    // ---------- Interactive Filtering, Search & Sorting ----------
+    // ---------- Interactive Filtering, Calendar Date Picker, Day Groups & Sorting ----------
+    const BULAN_NAMES = [
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    ];
+    const BULAN_SHORT = [
+        "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
+        "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    ];
+    const HARI_SHORT = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+    const calMeta = (chartData && chartData.calendar) || {
+        todayIso: "",
+        yesterdayIso: "",
+        selectedDate: "",
+        periodMode: "month",
+        periodKey: "",
+        periodStart: "",
+        periodEnd: "",
+        dates: {},
+    };
+
     let activeCategory = "all";
+    let activeDate = calMeta.selectedDate || "";
     let searchQuery = "";
     let sortMode = "newest";
 
@@ -240,9 +262,118 @@
     const catRows = document.querySelectorAll(".cat-row");
     const resetCatFilterBtn = document.getElementById("resetCatFilterBtn");
     const clearAllFiltersBtn = document.getElementById("clearAllFiltersBtn");
+    const resetFiltersInlineBtn = document.getElementById("resetFiltersInlineBtn");
+    const activeFiltersBar = document.getElementById("activeFiltersBar");
+    const activeFiltersChips = document.getElementById("activeFiltersChips");
     const filterEmptyState = document.getElementById("filterEmptyState");
     const visibleCountEl = document.getElementById("visibleCount");
     const visibleTotalEl = document.getElementById("visibleTotal");
+
+    // Calendar DOM refs
+    const calendarAnchor = document.getElementById("calendarAnchor");
+    const calendarTrigger = document.getElementById("calendarTrigger");
+    const calendarTriggerLabel = document.getElementById("calendarTriggerLabel");
+    const calendarPopover = document.getElementById("calendarPopover");
+    const calPrevMonthBtn = document.getElementById("calPrevMonth");
+    const calNextMonthBtn = document.getElementById("calNextMonth");
+    const calMonthSelect = document.getElementById("calMonthSelect");
+    const calYearSelect = document.getElementById("calYearSelect");
+    const calDaysGrid = document.getElementById("calDaysGrid");
+    const calHoverInfo = document.getElementById("calHoverInfo");
+    const calPickTodayBtn = document.getElementById("calPickToday");
+    const calPickYesterdayBtn = document.getElementById("calPickYesterday");
+    const calClearDateBtn = document.getElementById("calClearDate");
+
+    function formatIsoToIndo(iso) {
+        if (!iso || iso.length !== 10) return iso || "";
+        const [y, m, d] = iso.split("-").map((n) => parseInt(n, 10));
+        const dt = new Date(y, m - 1, d);
+        if (Number.isNaN(dt.getTime())) return iso;
+        return `${HARI_SHORT[dt.getDay()]}, ${d} ${BULAN_SHORT[m - 1]} ${y}`;
+    }
+
+    function isDateInLoadedPeriod(iso) {
+        if (!iso) return true;
+        if (calMeta.periodMode === "all") return true;
+        if (!calMeta.periodStart || !calMeta.periodEnd) return true;
+        return iso >= calMeta.periodStart && iso <= calMeta.periodEnd;
+    }
+
+    function syncUrlDateParam(iso) {
+        const params = new URLSearchParams(window.location.search);
+        if (iso) {
+            params.set("date", iso);
+        } else {
+            params.delete("date");
+        }
+        const qs = params.toString();
+        const nextUrl = window.location.pathname + (qs ? `?${qs}` : "");
+        window.history.replaceState({}, "", nextUrl);
+    }
+
+    function updateCalendarTriggerUI() {
+        if (!calendarTrigger || !calendarTriggerLabel) return;
+        if (activeDate) {
+            calendarTrigger.classList.add("has-date");
+            calendarTriggerLabel.textContent = formatIsoToIndo(activeDate);
+        } else {
+            calendarTrigger.classList.remove("has-date");
+            calendarTriggerLabel.textContent = "Pilih tanggal";
+        }
+    }
+
+    function getCategoryLabelByCode(code) {
+        const tab = document.querySelector(`#filterPills .filter-tab[data-category="${code}"]`);
+        return tab ? tab.textContent.trim() : code;
+    }
+
+    function renderActiveFiltersBar() {
+        if (!activeFiltersBar || !activeFiltersChips) return;
+        activeFiltersChips.textContent = "";
+
+        const chips = [];
+        if (activeDate) {
+            chips.push({
+                label: `Tanggal: ${formatIsoToIndo(activeDate)}`,
+                onRemove: () => {
+                    activeDate = "";
+                    syncUrlDateParam("");
+                    renderCalendarGrid();
+                    applyFiltersAndSort();
+                },
+            });
+        }
+        if (activeCategory !== "all") {
+            chips.push({
+                label: `Kategori: ${getCategoryLabelByCode(activeCategory)}`,
+                onRemove: () => {
+                    activeCategory = "all";
+                    applyFiltersAndSort();
+                },
+            });
+        }
+        if (searchQuery.trim()) {
+            chips.push({
+                label: `Cari: "${searchQuery.trim()}"`,
+                onRemove: () => {
+                    searchQuery = "";
+                    if (searchInput) searchInput.value = "";
+                    applyFiltersAndSort();
+                },
+            });
+        }
+
+        chips.forEach((c) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "active-filter-chip";
+            btn.textContent = `${c.label} ×`;
+            btn.addEventListener("click", c.onRemove);
+            activeFiltersChips.appendChild(btn);
+        });
+
+        activeFiltersBar.classList.toggle("hidden", chips.length === 0);
+    }
 
     function syncCategoryUI() {
         filterTabs.forEach((tab) => {
@@ -256,11 +387,16 @@
         if (resetCatFilterBtn) {
             resetCatFilterBtn.classList.toggle("hidden", activeCategory === "all");
         }
+        updateCalendarTriggerUI();
+        renderActiveFiltersBar();
     }
 
     function applyFiltersAndSort() {
         syncCategoryUI();
         if (!expenseListEl) return;
+
+        // Bersihkan header grup harian lama sebelum render ulang
+        expenseListEl.querySelectorAll(".day-group-header").forEach((el) => el.remove());
 
         const rows = Array.from(expenseListEl.querySelectorAll(".ledger-row"));
         const q = searchQuery.trim().toLowerCase();
@@ -279,19 +415,57 @@
             return dateB.localeCompare(dateA) || idB - idA;
         });
 
+        const visibleRows = [];
+        const dayTotals = {};
         let shown = 0;
         let sumShown = 0;
 
         rows.forEach((row) => {
-            expenseListEl.appendChild(row);
             const matchesCat = activeCategory === "all" || row.dataset.category === activeCategory;
+            const matchesDate = !activeDate || row.dataset.date === activeDate;
             const matchesQuery = !q || (row.dataset.search || "").includes(q);
-            const visible = matchesCat && matchesQuery;
+            const visible = matchesCat && matchesDate && matchesQuery;
             row.classList.toggle("hidden", !visible);
             if (visible) {
+                const amt = parseInt(row.dataset.amount, 10) || 0;
                 shown += 1;
-                sumShown += parseInt(row.dataset.amount, 10) || 0;
+                sumShown += amt;
+                const dKey = row.dataset.date || "";
+                dayTotals[dKey] = (dayTotals[dKey] || 0) + amt;
+                visibleRows.push(row);
             }
+        });
+
+        // Susun ulang DOM + sisipkan header grup harian saat urut berdasarkan tanggal
+        const groupByDate = sortMode === "newest" || sortMode === "oldest";
+        let lastDate = null;
+
+        rows.forEach((row) => {
+            const isHidden = row.classList.contains("hidden");
+            if (!isHidden && groupByDate) {
+                const dKey = row.dataset.date || "";
+                if (dKey !== lastDate) {
+                    lastDate = dKey;
+                    const header = document.createElement("div");
+                    header.className = "day-group-header";
+
+                    const left = document.createElement("span");
+                    left.className = "day-group-title";
+                    let labelText = row.dataset.dateDisplay || formatIsoToIndo(dKey);
+                    if (row.dataset.isToday === "1") labelText += " · Hari ini";
+                    else if (row.dataset.isYesterday === "1") labelText += " · Kemarin";
+                    left.textContent = labelText;
+
+                    const right = document.createElement("span");
+                    right.className = "day-group-total mono";
+                    right.textContent = formatRupiah(dayTotals[dKey] || 0);
+
+                    header.appendChild(left);
+                    header.appendChild(right);
+                    expenseListEl.appendChild(header);
+                }
+            }
+            expenseListEl.appendChild(row);
         });
 
         if (visibleCountEl) visibleCountEl.textContent = shown;
@@ -299,6 +473,225 @@
         if (filterEmptyState) {
             filterEmptyState.classList.toggle("hidden", shown > 0);
         }
+    }
+
+    // ---------- Interactive Calendar Popover Logic ----------
+    const initCalIso = activeDate || calMeta.periodStart || calMeta.todayIso || new Date().toISOString().slice(0, 10);
+    let calViewYear = parseInt(initCalIso.slice(0, 4), 10) || new Date().getFullYear();
+    let calViewMonth = (parseInt(initCalIso.slice(5, 7), 10) || (new Date().getMonth() + 1)) - 1; // 0-indexed
+
+    function initCalendarSelects() {
+        if (!calMonthSelect || !calYearSelect) return;
+        calMonthSelect.textContent = "";
+        BULAN_NAMES.forEach((name, idx) => {
+            const opt = document.createElement("option");
+            opt.value = String(idx);
+            opt.textContent = name;
+            calMonthSelect.appendChild(opt);
+        });
+
+        const curYear = parseInt((calMeta.todayIso || "").slice(0, 4), 10) || new Date().getFullYear();
+        let minYear = curYear - 2;
+        let maxYear = curYear + 1;
+        Object.keys(calMeta.dates || {}).forEach((iso) => {
+            const y = parseInt(iso.slice(0, 4), 10);
+            if (y && y < minYear) minYear = y;
+            if (y && y > maxYear) maxYear = y;
+        });
+
+        calYearSelect.textContent = "";
+        for (let y = minYear; y <= maxYear; y++) {
+            const opt = document.createElement("option");
+            opt.value = String(y);
+            opt.textContent = String(y);
+            calYearSelect.appendChild(opt);
+        }
+    }
+
+    function selectCalendarDate(iso) {
+        closeCalendarPopover();
+        if (!iso) {
+            activeDate = "";
+            syncUrlDateParam("");
+            renderCalendarGrid();
+            applyFiltersAndSort();
+            return;
+        }
+
+        if (isDateInLoadedPeriod(iso)) {
+            activeDate = activeDate === iso ? "" : iso;
+            syncUrlDateParam(activeDate);
+            renderCalendarGrid();
+            applyFiltersAndSort();
+        } else {
+            // Tanggal berada di bulan/periode lain → pindah ke bulan tanggal tersebut & filter langsung
+            const monthPeriod = iso.slice(0, 7);
+            window.location.href = `${window.location.pathname}?period=${encodeURIComponent(monthPeriod)}&date=${encodeURIComponent(iso)}#riwayat`;
+        }
+    }
+
+    function renderCalendarGrid() {
+        if (!calDaysGrid) return;
+        if (calMonthSelect) calMonthSelect.value = String(calViewMonth);
+        if (calYearSelect) calYearSelect.value = String(calViewYear);
+
+        calDaysGrid.textContent = "";
+        const firstDay = new Date(calViewYear, calViewMonth, 1);
+        const startOffset = (firstDay.getDay() + 6) % 7; // Senin = 0, Minggu = 6
+        const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+        const prevMonthDays = new Date(calViewYear, calViewMonth, 0).getDate();
+        const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+
+        for (let i = 0; i < totalCells; i++) {
+            let cellYear = calViewYear;
+            let cellMonth = calViewMonth;
+            let dayNum;
+            let isOutside = false;
+
+            if (i < startOffset) {
+                isOutside = true;
+                dayNum = prevMonthDays - startOffset + i + 1;
+                cellMonth -= 1;
+                if (cellMonth < 0) {
+                    cellMonth = 11;
+                    cellYear -= 1;
+                }
+            } else if (i >= startOffset + daysInMonth) {
+                isOutside = true;
+                dayNum = i - (startOffset + daysInMonth) + 1;
+                cellMonth += 1;
+                if (cellMonth > 11) {
+                    cellMonth = 0;
+                    cellYear += 1;
+                }
+            } else {
+                dayNum = i - startOffset + 1;
+            }
+
+            const iso = `${cellYear}-${String(cellMonth + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
+            const dayInfo = (calMeta.dates || {})[iso];
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "cal-day";
+            if (isOutside) btn.classList.add("is-outside");
+            if (iso === calMeta.todayIso) btn.classList.add("is-today");
+            if (iso === activeDate) btn.classList.add("is-selected");
+
+            const numSpan = document.createElement("span");
+            numSpan.textContent = String(dayNum);
+            btn.appendChild(numSpan);
+
+            if (dayInfo && dayInfo.count > 0) {
+                const dot = document.createElement("span");
+                dot.className = "cal-day-dot";
+                btn.appendChild(dot);
+                btn.title = `${formatIsoToIndo(iso)} · ${dayInfo.count} transaksi · ${formatRupiah(dayInfo.total)}`;
+                btn.addEventListener("mouseenter", () => {
+                    if (calHoverInfo) {
+                        calHoverInfo.textContent = `${dayInfo.count} trx · ${formatRupiah(dayInfo.total)}`;
+                    }
+                });
+                btn.addEventListener("mouseleave", () => {
+                    if (calHoverInfo) calHoverInfo.textContent = "";
+                });
+            } else {
+                btn.title = formatIsoToIndo(iso);
+            }
+
+            btn.addEventListener("click", () => selectCalendarDate(iso));
+            calDaysGrid.appendChild(btn);
+        }
+    }
+
+    function openCalendarPopover() {
+        if (!calendarPopover || !calendarTrigger) return;
+        renderCalendarGrid();
+        calendarPopover.classList.remove("hidden");
+        calendarTrigger.setAttribute("aria-expanded", "true");
+    }
+
+    function closeCalendarPopover() {
+        if (!calendarPopover || !calendarTrigger) return;
+        calendarPopover.classList.add("hidden");
+        calendarTrigger.setAttribute("aria-expanded", "false");
+        if (calHoverInfo) calHoverInfo.textContent = "";
+    }
+
+    if (calendarTrigger && calendarPopover) {
+        initCalendarSelects();
+        calendarTrigger.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (calendarPopover.classList.contains("hidden")) {
+                openCalendarPopover();
+            } else {
+                closeCalendarPopover();
+            }
+        });
+
+        document.addEventListener("click", (e) => {
+            if (calendarAnchor && !calendarAnchor.contains(e.target)) {
+                closeCalendarPopover();
+            }
+        });
+    }
+
+    if (calPrevMonthBtn) {
+        calPrevMonthBtn.addEventListener("click", () => {
+            calViewMonth -= 1;
+            if (calViewMonth < 0) {
+                calViewMonth = 11;
+                calViewYear -= 1;
+            }
+            renderCalendarGrid();
+        });
+    }
+
+    if (calNextMonthBtn) {
+        calNextMonthBtn.addEventListener("click", () => {
+            calViewMonth += 1;
+            if (calViewMonth > 11) {
+                calViewMonth = 0;
+                calViewYear += 1;
+            }
+            renderCalendarGrid();
+        });
+    }
+
+    if (calMonthSelect) {
+        calMonthSelect.addEventListener("change", () => {
+            calViewMonth = parseInt(calMonthSelect.value, 10);
+            renderCalendarGrid();
+        });
+    }
+
+    if (calYearSelect) {
+        calYearSelect.addEventListener("change", () => {
+            calViewYear = parseInt(calYearSelect.value, 10);
+            renderCalendarGrid();
+        });
+    }
+
+    if (calPickTodayBtn) {
+        calPickTodayBtn.addEventListener("click", () => selectCalendarDate(calMeta.todayIso));
+    }
+
+    if (calPickYesterdayBtn) {
+        calPickYesterdayBtn.addEventListener("click", () => selectCalendarDate(calMeta.yesterdayIso));
+    }
+
+    if (calClearDateBtn) {
+        calClearDateBtn.addEventListener("click", () => selectCalendarDate(""));
+    }
+
+    function clearAllFilters() {
+        activeCategory = "all";
+        activeDate = "";
+        searchQuery = "";
+        if (searchInput) searchInput.value = "";
+        syncUrlDateParam("");
+        renderCalendarGrid();
+        applyFiltersAndSort();
     }
 
     function toggleCategoryFilter(catCode) {
@@ -336,12 +729,11 @@
     }
 
     if (clearAllFiltersBtn) {
-        clearAllFiltersBtn.addEventListener("click", () => {
-            activeCategory = "all";
-            searchQuery = "";
-            if (searchInput) searchInput.value = "";
-            applyFiltersAndSort();
-        });
+        clearAllFiltersBtn.addEventListener("click", clearAllFilters);
+    }
+
+    if (resetFiltersInlineBtn) {
+        resetFiltersInlineBtn.addEventListener("click", clearAllFilters);
     }
 
     if (searchInput) {
@@ -593,6 +985,7 @@
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
             closeAllModals();
+            closeCalendarPopover();
             return;
         }
 
@@ -676,6 +1069,7 @@
         animateCountUps();
         animateProgressBars();
         renderTrendChart();
+        applyFiltersAndSort();
         handleShortcutAction();
     });
 

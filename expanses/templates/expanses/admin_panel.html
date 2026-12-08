@@ -31,7 +31,10 @@
                 </svg>
             </button>
 
-            <a href="{% url 'expanses:dashboard' %}" class="btn btn-primary">Kembali ke dashboard</a>
+            <a href="{% url 'expanses:dashboard' %}" class="btn btn-primary btn-back-dash">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                <span><span class="hide-mobile">Kembali ke </span>Dashboard</span>
+            </a>
         </div>
     </div>
 </header>
@@ -92,10 +95,10 @@
                 <tbody>
                     {% for u in user_rows %}
                     <tr>
-                        <td class="mono">{{ u.username }}</td>
-                        <td>{{ u.full_name }}</td>
-                        <td class="text-muted">{{ u.email }}</td>
-                        <td>
+                        <td data-label="Username" class="mono">{{ u.username }}</td>
+                        <td data-label="Nama">{{ u.full_name }}</td>
+                        <td data-label="Email" class="text-muted cell-email">{{ u.email }}</td>
+                        <td data-label="Peran">
                             {% if u.is_superuser %}
                             <span class="role-tag role-admin">Superuser</span>
                             {% elif u.is_staff %}
@@ -104,9 +107,9 @@
                             <span class="role-tag">Pengguna</span>
                             {% endif %}
                         </td>
-                        <td class="num-col mono">{{ u.tx_count }}</td>
-                        <td class="num-col mono">{{ u.balance_rupiah }}</td>
-                        <td class="num-col">
+                        <td data-label="Transaksi" class="num-col mono">{{ u.tx_count }}</td>
+                        <td data-label="Saldo" class="num-col mono">{{ u.balance_rupiah }}</td>
+                        <td data-label="Aksi" class="num-col cell-actions">
                             <div class="row-actions">
                                 <button type="button"
                                         class="mini-btn"
@@ -162,12 +165,12 @@
                 <tbody>
                     {% for exp in recent_expenses %}
                     <tr>
-                        <td class="mono">{{ exp.user.username|default:"-" }}</td>
-                        <td>{{ exp.title }}</td>
-                        <td class="text-muted">{{ exp.get_category_display }}</td>
-                        <td class="mono text-muted">{{ exp.date|date:"d M Y" }}</td>
-                        <td class="num-col mono">{{ exp.amount_rupiah }}</td>
-                        <td class="num-col">
+                        <td data-label="Pengguna" class="mono">{{ exp.user.username|default:"-" }}</td>
+                        <td data-label="Pengeluaran">{{ exp.title }}</td>
+                        <td data-label="Kategori" class="text-muted">{{ exp.get_category_display }}</td>
+                        <td data-label="Tanggal" class="mono text-muted">{{ exp.date|date:"d M Y" }}</td>
+                        <td data-label="Nominal" class="num-col mono">{{ exp.amount_rupiah }}</td>
+                        <td data-label="Aksi" class="num-col cell-actions">
                             <form method="post" action="{% url 'expanses:admin_delete_expense' exp.id %}" style="display:inline;">
                                 {% csrf_token %}
                                 <button type="submit" class="row-btn delete-btn" title="Hapus pengeluaran" aria-label="Hapus {{ exp.title }}">

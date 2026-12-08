@@ -82,17 +82,18 @@
         <div class="period-controls">
             {% if not is_all_time %}
             <div class="month-stepper">
-                <a href="?period={{ prev_period_key }}" class="stepper-btn" title="Bulan sebelumnya" aria-label="Bulan sebelumnya">
+                <a href="?period={{ prev_period_key }}" class="stepper-btn" title="{% if is_week_mode %}Minggu sebelumnya{% else %}Bulan sebelumnya{% endif %}" aria-label="{% if is_week_mode %}Minggu sebelumnya{% else %}Bulan sebelumnya{% endif %}">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                 </a>
                 <span class="stepper-label mono">{{ period_label }}</span>
-                <a href="?period={{ next_period_key }}" class="stepper-btn" title="Bulan berikutnya" aria-label="Bulan berikutnya">
+                <a href="?period={{ next_period_key }}" class="stepper-btn" title="{% if is_week_mode %}Minggu berikutnya{% else %}Bulan berikutnya{% endif %}" aria-label="{% if is_week_mode %}Minggu berikutnya{% else %}Bulan berikutnya{% endif %}">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
                 </a>
             </div>
             {% endif %}
 
             <div class="segmented-nav" role="tablist" aria-label="Rentang waktu">
+                <a href="?period={{ current_week_key }}" class="seg-link {% if is_current_week %}active{% endif %}">Minggu ini</a>
                 <a href="?period={{ current_month_key }}" class="seg-link {% if is_current_month %}active{% endif %}">Bulan ini</a>
                 <a href="?period=all" class="seg-link {% if is_all_time %}active{% endif %}">Semua waktu</a>
             </div>
@@ -192,11 +193,11 @@
             <div class="stat-foot mono">
                 {% if not is_all_time and month_change_pct is not None %}
                     {% if month_change_pct > 0 %}
-                    <span class="delta-neg">+{{ month_change_abs }}%</span> vs bulan lalu
+                    <span class="delta-neg">+{{ month_change_abs }}%</span> {{ period_compare_label }}
                     {% elif month_change_pct < 0 %}
-                    <span class="delta-pos">-{{ month_change_abs }}%</span> vs bulan lalu
+                    <span class="delta-pos">-{{ month_change_abs }}%</span> {{ period_compare_label }}
                     {% else %}
-                    Stabil vs bulan lalu
+                    Stabil {{ period_compare_label }}
                     {% endif %}
                 {% else %}
                     {{ period_count }} transaksi tercatat
@@ -252,7 +253,7 @@
                     <div class="segmented" role="tablist" aria-label="Rentang grafik">
                         <button type="button" class="seg-btn active" data-trend-range="7d">7 hari</button>
                         <button type="button" class="seg-btn" data-trend-range="period">
-                            {% if is_all_time %}6 bulan{% else %}Bulan ini{% endif %}
+                            {% if is_all_time %}6 bulan{% elif is_week_mode %}Minggu ini{% else %}Bulan ini{% endif %}
                         </button>
                     </div>
                     <div class="segmented" role="tablist" aria-label="Bentuk grafik">
@@ -304,7 +305,7 @@
     </section>
 
     <!-- Section 4: Ledger Riwayat Pengeluaran -->
-    <section class="panel transactions-panel">
+    <section class="panel transactions-panel" id="riwayat">
         <div class="panel-header transactions-header">
             <div>
                 <h2 class="panel-title">Riwayat pengeluaran</h2>
@@ -314,6 +315,45 @@
             </div>
 
             <div class="toolbar">
+                <div class="calendar-anchor" id="calendarAnchor">
+                    <button type="button" class="cal-trigger" id="calendarTrigger" aria-expanded="false" aria-controls="calendarPopover" title="Filter berdasarkan tanggal di kalender">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                        <span id="calendarTriggerLabel">Pilih tanggal</span>
+                    </button>
+
+                    <div class="cal-popover hidden" id="calendarPopover" role="dialog" aria-label="Pilih tanggal pengeluaran">
+                        <div class="cal-head">
+                            <button type="button" class="cal-nav-btn" id="calPrevMonth" aria-label="Bulan sebelumnya">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                            </button>
+                            <div class="cal-selects">
+                                <select id="calMonthSelect" class="cal-select" aria-label="Pilih bulan"></select>
+                                <select id="calYearSelect" class="cal-select mono" aria-label="Pilih tahun"></select>
+                            </div>
+                            <button type="button" class="cal-nav-btn" id="calNextMonth" aria-label="Bulan berikutnya">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                            </button>
+                        </div>
+
+                        <div class="cal-weekdays" aria-hidden="true">
+                            <span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span>
+                        </div>
+
+                        <div class="cal-days" id="calDaysGrid"></div>
+
+                        <div class="cal-legend">
+                            <span class="cal-legend-item"><span class="cal-dot-sample"></span>Ada pengeluaran</span>
+                            <span class="cal-legend-hint mono" id="calHoverInfo"></span>
+                        </div>
+
+                        <div class="cal-foot">
+                            <button type="button" class="mini-btn" id="calPickToday">Hari ini</button>
+                            <button type="button" class="mini-btn" id="calPickYesterday">Kemarin</button>
+                            <button type="button" class="mini-btn cal-clear-btn" id="calClearDate">Semua tanggal</button>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="search-box">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                     <input type="search" id="searchInput" placeholder="Cari pengeluaran" autocomplete="off">
@@ -339,6 +379,12 @@
             {% endfor %}
         </div>
 
+        <div class="active-filters-bar hidden" id="activeFiltersBar" aria-live="polite">
+            <span class="active-filters-label">Filter aktif:</span>
+            <div class="active-filters-chips" id="activeFiltersChips"></div>
+            <button type="button" class="inline-action" id="resetFiltersInlineBtn">Reset semua</button>
+        </div>
+
         {% if expenses %}
         <div class="ledger-list" id="expenseList">
             {% for exp in expenses %}
@@ -349,8 +395,11 @@
                      data-category="{{ exp.category }}"
                      data-category-label="{{ exp.get_category_display }}"
                      data-date="{{ exp.date_iso }}"
+                     data-date-display="{{ exp.date_display }}"
+                     data-is-today="{% if exp.is_today %}1{% else %}0{% endif %}"
+                     data-is-yesterday="{% if exp.is_yesterday %}1{% else %}0{% endif %}"
                      data-note="{{ exp.note|default:'' }}"
-                     data-search="{{ exp.title|lower }} {{ exp.note|default:''|lower }} {{ exp.get_category_display|lower }}">
+                     data-search="{{ exp.title|lower }} {{ exp.note|default:''|lower }} {{ exp.get_category_display|lower }} {{ exp.date_display|lower }}">
                 <div class="ledger-left">
                     <span class="ledger-dot-col">
                         <span class="cat-dot" style="background: {{ exp.cat_color }};"></span>
@@ -692,5 +741,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static 'expanses/js/dashboard.js' %}" defer></script>
+<script src="{% static 'expanses/js/dashboard.js' %}?v=3" defer></script>
 {% endblock %}

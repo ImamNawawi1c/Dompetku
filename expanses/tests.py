@@ -312,3 +312,37 @@ class AuthAndDashboardTests(TestCase):
         self.assertEqual(panel_resp.status_code, 200)
         self.assertContains(panel_resp, "Admin DompetKu")
         self.assertContains(panel_resp, "founder_imam")
+
+    def test_weekly_period_and_calendar_date_payload(self):
+        monday = self.today - timedelta(days=self.today.weekday())
+        last_week_day = monday - timedelta(days=2)
+
+        Expense.objects.create(
+            user=self.user,
+            title="Makan Minggu Ini",
+            amount=30000,
+            category=Expense.Category.MAKANAN,
+            date=self.today,
+        )
+        Expense.objects.create(
+            user=self.user,
+            title="Makan Minggu Lalu",
+            amount=20000,
+            category=Expense.Category.MAKANAN,
+            date=last_week_day,
+        )
+
+        resp = self.client.get(f"{self.url}?period=week&date={self.today.strftime('%Y-%m-%d')}")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.context["is_week_mode"])
+        self.assertTrue(resp.context["is_current_week"])
+        self.assertEqual(resp.context["period_total"], 30000)
+        self.assertEqual(resp.context["period_count"], 1)
+        self.assertEqual(resp.context["period_compare_label"], "vs minggu lalu")
+        self.assertEqual(resp.context["month_change_pct"], 50.0)
+        self.assertEqual(resp.context["selected_date_iso"], self.today.strftime("%Y-%m-%d"))
+
+        cal_dates = resp.context["chart_payload"]["calendar"]["dates"]
+        self.assertIn(self.today.strftime("%Y-%m-%d"), cal_dates)
+        self.assertIn(last_week_day.strftime("%Y-%m-%d"), cal_dates)
+        self.assertEqual(cal_dates[self.today.strftime("%Y-%m-%d")]["total"], 30000)

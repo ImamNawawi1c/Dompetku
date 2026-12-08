@@ -81,19 +81,86 @@ CATEGORY_META = {
 }
 
 
+def _week_bounds(target_date: date):
+    """Kembalikan (Senin, Minggu) untuk minggu yang memuat target_date."""
+    monday = target_date - timedelta(days=target_date.weekday())
+    sunday = monday + timedelta(days=6)
+    return monday, sunday
+
+
+def _parse_iso_date(raw_date: str):
+    """Parse string 'YYYY-MM-DD' menjadi objek date, atau None jika tidak valid."""
+    if not raw_date or len(raw_date) != 10:
+        return None
+    parts = raw_date.split("-")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        return None
+    try:
+        y, m, d = int(parts[0]), int(parts[1]), int(parts[2])
+        if 2000 <= y <= 2100:
+            return date(y, m, d)
+    except ValueError:
+        return None
+    return None
+
+
 def _parse_period(raw_period: str, today: date):
-    """Parse query param 'period' ('YYYY-MM' atau 'all')."""
+    """Parse query param 'period': 'all', 'week', 'week-YYYY-MM-DD', atau 'YYYY-MM'."""
     if raw_period == "all":
-        return "all", None, None
+        return "all", "all", None, None, None, None
+
+    if raw_period == "week":
+        week_start, week_end = _week_bounds(today)
+        return (
+            "week",
+            f"week-{week_start.strftime('%Y-%m-%d')}",
+            week_start.year,
+            week_start.month,
+            week_start,
+            week_end,
+        )
+
+    if raw_period and raw_period.startswith("week-"):
+        parsed = _parse_iso_date(raw_period[5:])
+        if parsed:
+            week_start, week_end = _week_bounds(parsed)
+            return (
+                "week",
+                f"week-{week_start.strftime('%Y-%m-%d')}",
+                week_start.year,
+                week_start.month,
+                week_start,
+                week_end,
+            )
 
     if raw_period and len(raw_period) == 7 and "-" in raw_period:
         parts = raw_period.split("-", 1)
         if parts[0].isdigit() and parts[1].isdigit():
             year, month = int(parts[0]), int(parts[1])
             if 2000 <= year <= 2100 and 1 <= month <= 12:
-                return f"{year:04d}-{month:02d}", year, month
+                return "month", f"{year:04d}-{month:02d}", year, month, None, None
 
-    return f"{today.year:04d}-{today.month:02d}", today.year, today.month
+    return "month", f"{today.year:04d}-{today.month:02d}", today.year, today.month, None, None
+
+
+def _format_week_range(week_start: date, week_end: date):
+    """Format rentang minggu menjadi (label_penuh, judul_utama, judul_tahun)."""
+    if week_start.year == week_end.year:
+        if week_start.month == week_end.month:
+            primary = f"{week_start.day} – {week_end.day} {BULAN_SHORT_ID[week_end.month]}"
+        else:
+            primary = (
+                f"{week_start.day} {BULAN_SHORT_ID[week_start.month]}"
+                f" – {week_end.day} {BULAN_SHORT_ID[week_end.month]}"
+            )
+        secondary = str(week_end.year)
+        return f"{primary} {secondary}", primary, secondary
+
+    full = (
+        f"{week_start.day} {BULAN_SHORT_ID[week_start.month]} {week_start.year}"
+        f" – {week_end.day} {BULAN_SHORT_ID[week_end.month]} {week_end.year}"
+    )
+    return full, full, ""
 
 
 def _shift_month(year: int, month: int, delta: int):
@@ -183,9 +250,17 @@ def dashboard(request):
     today = timezone.localdate()
     yesterday = today - timedelta(days=1)
     period_param = request.GET.get("period", "")
-    period_key, selected_year, selected_month = _parse_period(period_param, today)
-    is_all_time = period_key == "all"
+    period_mode, period_key, selected_year, selected_month, week_start, week_end = _parse_period(
+        period_param, today
+    )
+    is_all_time = period_mode == "all"
+    is_week_mode = period_mode == "week"
     current_month_key = f"{today.year:04d}-{today.month:02d}"
+    curr_week_start, _ = _week_bounds(today)
+    current_week_key = f"week-{curr_week_start.strftime('%Y-%m-%d')}"
+
+    selected_date_obj = _parse_iso_date(request.GET.get("date", ""))
+    selected_date_iso = selected_date_obj.strftime("%Y-%m-%d") if selected_date_obj else ""
 
     # Ringkasan Saldo / Uang Saya Sekarang (kumulatif per user)
     total_income_all = user_incomes.aggregate(total=Sum("amount"))["total"] or 0
@@ -271,10 +346,32 @@ def dashboard(request):
         period_label = "Semua waktu"
         period_title_primary = "Semua waktu"
         period_title_secondary = ""
+        period_compare_label = ""
         prev_period_key = current_month_key
         next_period_key = current_month_key
-        prev_month_total = None
+        prev_period_total = None
         month_change_pct = None
+        period_start_iso = ""
+        period_end_iso = ""
+    elif is_week_mode:
+        period_qs = user_expenses.filter(date__gte=week_start, date__lte=week_end)
+        period_label, period_title_primary, period_title_secondary = _format_week_range(
+            week_start, week_end
+        )
+        period_compare_label = "vs minggu lalu"
+        prev_ws = week_start - timedelta(days=7)
+        prev_we = week_end - timedelta(days=7)
+        next_ws = week_start + timedelta(days=7)
+        prev_period_key = f"week-{prev_ws.strftime('%Y-%m-%d')}"
+        next_period_key = f"week-{next_ws.strftime('%Y-%m-%d')}"
+        prev_period_total = (
+            user_expenses.filter(date__gte=prev_ws, date__lte=prev_we).aggregate(
+                total=Sum("amount")
+            )["total"]
+            or 0
+        )
+        period_start_iso = week_start.strftime("%Y-%m-%d")
+        period_end_iso = week_end.strftime("%Y-%m-%d")
     else:
         period_qs = user_expenses.filter(
             date__year=selected_year,
@@ -283,37 +380,47 @@ def dashboard(request):
         period_label = f"{BULAN_ID[selected_month]} {selected_year}"
         period_title_primary = BULAN_ID[selected_month]
         period_title_secondary = str(selected_year)
+        period_compare_label = "vs bulan lalu"
         prev_y, prev_m = _shift_month(selected_year, selected_month, -1)
         next_y, next_m = _shift_month(selected_year, selected_month, 1)
         prev_period_key = f"{prev_y:04d}-{prev_m:02d}"
         next_period_key = f"{next_y:04d}-{next_m:02d}"
 
-        prev_month_total = (
+        prev_period_total = (
             user_expenses.filter(date__year=prev_y, date__month=prev_m).aggregate(
                 total=Sum("amount")
             )["total"]
             or 0
         )
+        days_in_sel = calendar.monthrange(selected_year, selected_month)[1]
+        period_start_iso = f"{selected_year:04d}-{selected_month:02d}-01"
+        period_end_iso = f"{selected_year:04d}-{selected_month:02d}-{days_in_sel:02d}"
 
     period_agg = period_qs.aggregate(total=Sum("amount"), count=Count("id"))
     period_total = period_agg["total"] or 0
     period_count = period_agg["count"] or 0
 
     if not is_all_time:
-        if prev_month_total > 0:
+        if prev_period_total > 0:
             month_change_pct = round(
-                ((period_total - prev_month_total) / prev_month_total) * 100, 1
+                ((period_total - prev_period_total) / prev_period_total) * 100, 1
             )
         elif period_total > 0:
             month_change_pct = 100.0
         else:
             month_change_pct = 0.0
 
-        days_in_month = calendar.monthrange(selected_year, selected_month)[1]
-        if selected_year == today.year and selected_month == today.month:
-            elapsed_days = max(today.day, 1)
+        if is_week_mode:
+            if week_start <= today <= week_end:
+                elapsed_days = max(today.weekday() + 1, 1)
+            else:
+                elapsed_days = 7
         else:
-            elapsed_days = days_in_month
+            days_in_month = calendar.monthrange(selected_year, selected_month)[1]
+            if selected_year == today.year and selected_month == today.month:
+                elapsed_days = max(today.day, 1)
+            else:
+                elapsed_days = days_in_month
         daily_avg = round(period_total / elapsed_days) if period_total else 0
     else:
         active_days = period_qs.values("date").distinct().count()
@@ -371,10 +478,22 @@ def dashboard(request):
         trend_7d_labels.append(day_label)
         trend_7d_values.append(raw_7d.get(day, 0))
 
-    # Data Tren Periode Terpilih (harian untuk bulan terpilih, atau 6 bulan terakhir untuk all-time)
+    # Data Tren Periode Terpilih (mingguan, harian bulan terpilih, atau 6 bulan terakhir untuk all-time)
     trend_period_labels = []
     trend_period_values = []
-    if not is_all_time:
+    if is_week_mode:
+        raw_week_days = {
+            row["date"]: row["total"]
+            for row in period_qs.values("date").annotate(total=Sum("amount"))
+        }
+        for offset in range(7):
+            day = week_start + timedelta(days=offset)
+            trend_period_labels.append(
+                f"{HARI_SHORT_ID[day.weekday()]}, {day.day} {BULAN_SHORT_ID[day.month]}"
+            )
+            trend_period_values.append(raw_week_days.get(day, 0))
+        trend_period_title = f"Harian Minggu ({period_title_primary})"
+    elif not is_all_time:
         days_in_month = calendar.monthrange(selected_year, selected_month)[1]
         raw_month_days = {
             row["date"].day: row["total"]
@@ -383,6 +502,7 @@ def dashboard(request):
         for day_num in range(1, days_in_month + 1):
             trend_period_labels.append(f"{day_num} {BULAN_SHORT_ID[selected_month]}")
             trend_period_values.append(raw_month_days.get(day_num, 0))
+        trend_period_title = f"Harian {BULAN_ID[selected_month]} {selected_year}"
     else:
         for offset in range(5, -1, -1):
             y, m = _shift_month(today.year, today.month, -offset)
@@ -394,6 +514,18 @@ def dashboard(request):
             )
             trend_period_labels.append(f"{BULAN_SHORT_ID[m]} {y}")
             trend_period_values.append(m_total)
+        trend_period_title = "6 Bulan Terakhir"
+
+    # Peta seluruh tanggal yang memiliki transaksi (untuk titik penanda di kalender interaktif)
+    calendar_dates_map = {
+        row["date"].strftime("%Y-%m-%d"): {
+            "count": row["count"],
+            "total": row["total"],
+        }
+        for row in user_expenses.values("date").annotate(
+            count=Count("id"), total=Sum("amount")
+        )
+    }
 
     chart_payload = {
         "categories": [
@@ -411,13 +543,23 @@ def dashboard(request):
             "values": trend_7d_values,
         },
         "trendPeriod": {
-            "title": "Harian Bulan Ini" if not is_all_time else "6 Bulan Terakhir",
+            "title": trend_period_title,
             "labels": trend_period_labels,
             "values": trend_period_values,
         },
+        "calendar": {
+            "todayIso": today.strftime("%Y-%m-%d"),
+            "yesterdayIso": yesterday.strftime("%Y-%m-%d"),
+            "selectedDate": selected_date_iso,
+            "periodMode": period_mode,
+            "periodKey": period_key,
+            "periodStart": period_start_iso,
+            "periodEnd": period_end_iso,
+            "dates": calendar_dates_map,
+        },
     }
 
-    # Daftar transaksi dengan metadata visual kategori
+    # Daftar transaksi dengan metadata visual kategori + nama hari
     expenses = list(period_qs)
     for exp in expenses:
         meta = CATEGORY_META.get(exp.category, CATEGORY_META[Expense.Category.LAINNYA])
@@ -425,7 +567,8 @@ def dashboard(request):
         exp.cat_soft = meta["soft"]
         exp.cat_icon = meta["icon"]
         exp.date_iso = exp.date.strftime("%Y-%m-%d")
-        exp.date_display = f"{exp.date.day} {BULAN_SHORT_ID[exp.date.month]} {exp.date.year}"
+        exp.day_name = HARI_SHORT_ID[exp.date.weekday()]
+        exp.date_display = f"{exp.day_name}, {exp.date.day} {BULAN_SHORT_ID[exp.date.month]} {exp.date.year}"
         exp.is_today = exp.date == today
         exp.is_yesterday = exp.date == yesterday
 
@@ -447,15 +590,21 @@ def dashboard(request):
         "today_iso": today.strftime("%Y-%m-%d"),
         "yesterday_iso": yesterday.strftime("%Y-%m-%d"),
         "today_display": f"{HARI_SHORT_ID[today.weekday()]}, {today.day} {BULAN_ID[today.month]} {today.year}",
+        "period_mode": period_mode,
         "period_key": period_key,
         "period_label": period_label,
         "period_title_primary": period_title_primary,
         "period_title_secondary": period_title_secondary,
+        "period_compare_label": period_compare_label,
         "is_all_time": is_all_time,
+        "is_week_mode": is_week_mode,
+        "is_current_week": period_key == current_week_key,
         "is_current_month": period_key == current_month_key,
+        "current_week_key": current_week_key,
         "current_month_key": current_month_key,
         "prev_period_key": prev_period_key,
         "next_period_key": next_period_key,
+        "selected_date_iso": selected_date_iso,
         "today_total": today_total,
         "today_total_rupiah": format_rupiah(today_total),
         "today_count": today_count,
@@ -463,7 +612,7 @@ def dashboard(request):
         "period_total_rupiah": format_rupiah(period_total),
         "period_count": period_count,
         "prev_month_total_rupiah": (
-            format_rupiah(prev_month_total) if prev_month_total is not None else None
+            format_rupiah(prev_period_total) if prev_period_total is not None else None
         ),
         "month_change_pct": month_change_pct,
         "month_change_abs": abs(month_change_pct) if month_change_pct is not None else None,
@@ -500,7 +649,10 @@ def expense_create(request):
             request,
             f"Pengeluaran '{expense.title}' ({expense.amount_rupiah}) berhasil ditambahkan.",
         )
-        if period != "all":
+        if period.startswith("week-"):
+            ws, _ = _week_bounds(expense.date)
+            period = f"week-{ws.strftime('%Y-%m-%d')}"
+        elif period != "all":
             period = expense.date.strftime("%Y-%m")
     else:
         first_err = next(iter(form.errors.values()))[0]
