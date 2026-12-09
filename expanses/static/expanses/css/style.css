@@ -139,6 +139,18 @@ body {
     color: var(--neg);
 }
 
+.text-pos {
+    color: var(--pos);
+}
+
+.dot-pos {
+    background-color: var(--pos);
+}
+
+.dot-neg {
+    background-color: var(--neg);
+}
+
 :focus-visible {
     outline: 2px solid var(--accent-ink);
     outline-offset: 2px;
@@ -378,6 +390,165 @@ body {
 
 .inline-action:hover {
     background-color: var(--accent-soft);
+}
+
+/* ==========================================================================
+   Workspace Slide Switcher (Kas Harian ↔ Hutang) & Debt Styles
+   ========================================================================== */
+.workspace-switcher {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 4px;
+    padding: 4px;
+    border-radius: var(--r-lg);
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+}
+
+.ws-tab {
+    height: 36px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    transition:
+        background-color var(--dur-fast) var(--ease),
+        color var(--dur-fast) var(--ease);
+}
+
+.ws-tab:hover {
+    color: var(--text-primary);
+    background-color: var(--raised);
+}
+
+.ws-tab.active {
+    background-color: var(--accent);
+    color: #ffffff;
+}
+
+.ws-badge {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--r-xs);
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--accent-soft);
+    color: var(--accent-ink);
+}
+
+.ws-tab.active .ws-badge {
+    background-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.workspace-pane {
+    display: none;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.workspace-pane.active {
+    display: flex;
+    animation: contentEnter var(--dur-mid) var(--ease);
+}
+
+.debt-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.debt-row.is-paid {
+    opacity: 0.72;
+}
+
+.debt-row.is-paid .ledger-title {
+    text-decoration: line-through;
+    color: var(--text-muted);
+}
+
+.debt-status-tag {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 6px;
+    border-radius: var(--r-xs);
+    flex-shrink: 0;
+}
+
+.debt-status-tag.paid {
+    background-color: var(--pos-soft);
+    color: var(--pos);
+}
+
+.debt-status-tag.due {
+    background-color: var(--raised);
+    color: var(--text-secondary);
+}
+
+.debt-status-tag.overdue {
+    background-color: var(--neg-soft);
+    color: var(--neg);
+}
+
+.debt-dir-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.sync-wallet-box {
+    padding: 12px;
+    border-radius: var(--r-md);
+    background-color: var(--raised);
+    border: 1px solid var(--border);
+}
+
+.sync-check-label {
+    display: flex !important;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0 !important;
+    cursor: pointer;
+}
+
+.sync-check-label input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.sync-check-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sync-check-text strong {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.sync-check-text small {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.4;
 }
 
 /* ==========================================================================
@@ -2609,6 +2780,20 @@ body {
     .stat-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
+    }
+    .debt-stat-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    .workspace-switcher {
+        width: 100%;
+    }
+    .ws-tab {
+        flex: 1;
+        justify-content: center;
+    }
+    .workspace-pane {
+        gap: 16px;
     }
     .stat-card {
         padding: 16px;

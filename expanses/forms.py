@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.utils import timezone
 
-from .models import Expense, Income
+from .models import Debt, Expense, Income
 
 User = get_user_model()
 
@@ -124,6 +124,52 @@ class BalanceAdjustForm(forms.Form):
         },
     )
     note = forms.CharField(required=False, max_length=250)
+
+
+class DebtForm(forms.ModelForm):
+    amount = RupiahIntegerField(
+        label="Nominal (Rp)",
+        min_value=1,
+        error_messages={
+            "required": "Nominal wajib diisi.",
+            "invalid": "Masukkan angka nominal yang valid.",
+            "min_value": "Nominal harus lebih dari 0.",
+        },
+        widget=forms.TextInput(
+            attrs={
+                "inputmode": "numeric",
+                "placeholder": "Contoh: 25.000",
+                "autocomplete": "off",
+            }
+        ),
+    )
+
+    class Meta:
+        model = Debt
+        fields = ["direction", "person_name", "amount", "date", "due_date", "note"]
+        widgets = {
+            "person_name": forms.TextInput(
+                attrs={
+                    "placeholder": "Contoh: Dimas, Budi",
+                    "autocomplete": "off",
+                }
+            ),
+            "date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "due_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "note": forms.Textarea(
+                attrs={
+                    "rows": 2,
+                    "placeholder": "Contoh: Talangin makan siang, ongkos parkir",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["due_date"].required = False
+        if not self.instance.pk and not self.is_bound:
+            self.initial.setdefault("date", timezone.localdate().strftime("%Y-%m-%d"))
+            self.initial.setdefault("direction", Debt.Direction.PIUTANG)
 
 
 class LoginForm(AuthenticationForm):

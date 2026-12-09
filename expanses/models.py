@@ -105,3 +105,58 @@ class Income(models.Model):
     @property
     def amount_rupiah(self) -> str:
         return format_rupiah(self.amount)
+
+
+class Debt(models.Model):
+    """Catatan hutang-piutang pribadi (hutang ke saya vs hutang saya)."""
+
+    class Direction(models.TextChoices):
+        PIUTANG = "piutang", "Hutang ke saya"
+        HUTANG = "hutang", "Hutang saya"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="debts",
+        verbose_name="Pengguna",
+        null=True,
+        blank=True,
+    )
+    direction = models.CharField(
+        "Jenis",
+        max_length=16,
+        choices=Direction.choices,
+        default=Direction.PIUTANG,
+    )
+    person_name = models.CharField(
+        "Nama orang",
+        max_length=120,
+        help_text="Contoh: Budi, Dimas",
+    )
+    amount = models.BigIntegerField(
+        "Nominal (Rp)",
+        validators=[MinValueValidator(1, message="Nominal harus lebih dari 0.")],
+    )
+    date = models.DateField("Tanggal")
+    due_date = models.DateField("Jatuh tempo", blank=True, null=True)
+    note = models.TextField("Keterangan", blank=True, null=True)
+    is_paid = models.BooleanField("Sudah lunas", default=False)
+    paid_at = models.DateField("Tanggal lunas", blank=True, null=True)
+
+    class Meta:
+        verbose_name = "Catatan Hutang"
+        verbose_name_plural = "Catatan Hutang"
+        ordering = ["is_paid", "-date", "-id"]
+        indexes = [
+            models.Index(fields=["direction", "is_paid"]),
+            models.Index(fields=["date"]),
+        ]
+
+    def __str__(self) -> str:
+        status = "Lunas" if self.is_paid else "Belum lunas"
+        return f"{self.get_direction_display()} - {self.person_name} ({self.amount_rupiah}) [{status}]"
+
+    @property
+    def amount_rupiah(self) -> str:
+        return format_rupiah(self.amount)
+

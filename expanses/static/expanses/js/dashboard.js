@@ -750,11 +750,132 @@
         });
     }
 
-    // ---------- Modals (Add / Edit / Wallet / Delete) ----------
+    // ---------- Workspace Slide Switcher (Kas Harian ↔ Hutang) ----------
+    const mainEl = document.querySelector("main.main-content");
+    let currentWorkspaceTab = (mainEl && mainEl.dataset.activeTab === "hutang") ? "hutang" : "kas";
+    const workspaceTabs = document.querySelectorAll("[data-workspace-tab]");
+    const workspacePanes = document.querySelectorAll("[data-workspace-pane]");
+
+    function switchWorkspaceTab(tabName) {
+        currentWorkspaceTab = tabName === "hutang" ? "hutang" : "kas";
+        workspaceTabs.forEach((btn) => {
+            const active = btn.dataset.workspaceTab === currentWorkspaceTab;
+            btn.classList.toggle("active", active);
+            btn.setAttribute("aria-selected", String(active));
+        });
+        workspacePanes.forEach((pane) => {
+            pane.classList.toggle("active", pane.dataset.workspacePane === currentWorkspaceTab);
+        });
+
+        const params = new URLSearchParams(window.location.search);
+        if (currentWorkspaceTab === "hutang") {
+            params.set("tab", "hutang");
+        } else {
+            params.delete("tab");
+        }
+        const qs = params.toString();
+        const nextUrl = window.location.pathname + (qs ? `?${qs}` : "");
+        window.history.replaceState({}, "", nextUrl);
+
+        if (currentWorkspaceTab === "kas") {
+            renderTrendChart();
+            animateProgressBars();
+        }
+    }
+
+    workspaceTabs.forEach((btn) => {
+        btn.addEventListener("click", () => switchWorkspaceTab(btn.dataset.workspaceTab));
+    });
+
+    // ---------- Debt List Filtering & Search ----------
+    let activeDebtDir = "all";
+    let activeDebtStatus = "unpaid";
+    let debtSearchQuery = "";
+
+    const debtListEl = document.getElementById("debtList");
+    const debtDirTabs = document.querySelectorAll("[data-debt-dir]");
+    const debtStatusSelect = document.getElementById("debtStatusSelect");
+    const debtSearchInput = document.getElementById("debtSearchInput");
+    const debtVisibleCountEl = document.getElementById("debtVisibleCount");
+    const debtVisibleTotalEl = document.getElementById("debtVisibleTotal");
+    const debtFilterEmptyEl = document.getElementById("debtFilterEmpty");
+    const debtResetFilterBtn = document.getElementById("debtResetFilterBtn");
+
+    function applyDebtFilters() {
+        debtDirTabs.forEach((tab) => {
+            tab.classList.toggle("active", tab.dataset.debtDir === activeDebtDir);
+        });
+        if (!debtListEl) return;
+
+        const q = debtSearchQuery.trim().toLowerCase();
+        const rows = Array.from(debtListEl.querySelectorAll(".debt-row"));
+        let shown = 0;
+        let sumShown = 0;
+
+        rows.forEach((row) => {
+            const matchesDir = activeDebtDir === "all" || row.dataset.direction === activeDebtDir;
+            const isPaid = row.dataset.paid === "1";
+            const matchesStatus =
+                activeDebtStatus === "all" ||
+                (activeDebtStatus === "paid" && isPaid) ||
+                (activeDebtStatus === "unpaid" && !isPaid);
+            const matchesQuery = !q || (row.dataset.search || "").includes(q);
+            const visible = matchesDir && matchesStatus && matchesQuery;
+            row.classList.toggle("hidden", !visible);
+            if (visible) {
+                shown += 1;
+                sumShown += parseInt(row.dataset.amount, 10) || 0;
+            }
+        });
+
+        if (debtVisibleCountEl) debtVisibleCountEl.textContent = shown;
+        if (debtVisibleTotalEl) debtVisibleTotalEl.textContent = formatRupiah(sumShown);
+        if (debtFilterEmptyEl) {
+            debtFilterEmptyEl.classList.toggle("hidden", shown > 0);
+        }
+    }
+
+    debtDirTabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+            activeDebtDir = tab.dataset.debtDir;
+            applyDebtFilters();
+        });
+    });
+
+    if (debtStatusSelect) {
+        debtStatusSelect.addEventListener("change", (e) => {
+            activeDebtStatus = e.target.value;
+            applyDebtFilters();
+        });
+    }
+
+    if (debtSearchInput) {
+        debtSearchInput.addEventListener("input", (e) => {
+            debtSearchQuery = e.target.value;
+            applyDebtFilters();
+        });
+    }
+
+    if (debtResetFilterBtn) {
+        debtResetFilterBtn.addEventListener("click", () => {
+            activeDebtDir = "all";
+            activeDebtStatus = "all";
+            debtSearchQuery = "";
+            if (debtStatusSelect) debtStatusSelect.value = "all";
+            if (debtSearchInput) debtSearchInput.value = "";
+            applyDebtFilters();
+        });
+    }
+
+    // ---------- Modals (Add / Edit / Wallet / Debt / Delete) ----------
     const expenseModal = document.getElementById("expenseModal");
     const walletModal = document.getElementById("walletModal");
+    const debtModal = document.getElementById("debtModal");
+    const debtSettleModal = document.getElementById("debtSettleModal");
     const deleteModal = document.getElementById("deleteModal");
     const expenseForm = document.getElementById("expenseForm");
+    const debtForm = document.getElementById("debtForm");
+    const debtSettleForm = document.getElementById("debtSettleForm");
     const deleteForm = document.getElementById("deleteForm");
     const modalTitle = document.getElementById("expenseModalTitle");
     const modalSub = document.getElementById("expenseModalSub");
@@ -765,6 +886,15 @@
     const noteInput = document.getElementById("id_note");
     const incomeAmountInput = document.getElementById("id_income_amount");
     const targetBalanceInput = document.getElementById("id_target_balance");
+    const debtPersonInput = document.getElementById("id_debt_person");
+    const debtAmountInput = document.getElementById("id_debt_amount");
+    const debtDateInput = document.getElementById("id_debt_date");
+    const debtDueDateInput = document.getElementById("id_debt_due_date");
+    const debtNoteInput = document.getElementById("id_debt_note");
+    const debtSyncWrap = document.getElementById("debtSyncWrap");
+    const debtSyncCheckbox = document.getElementById("id_debt_sync_wallet");
+    const debtSyncHint = document.getElementById("debtSyncHint");
+    const debtPersonLabel = document.getElementById("debtPersonLabel");
 
     function openModal(modal) {
         if (!modal) return;
@@ -774,7 +904,7 @@
     }
 
     function closeAllModals() {
-        [expenseModal, walletModal, deleteModal].forEach((m) => {
+        [expenseModal, walletModal, debtModal, debtSettleModal, deleteModal].forEach((m) => {
             if (!m) return;
             m.classList.remove("open");
             m.setAttribute("aria-hidden", "true");
@@ -873,10 +1003,102 @@
         setTimeout(() => titleInput.focus(), 80);
     }
 
-    ["openAddBtn", "quickAddTodayBtn", "emptyAddBtn", "fabAddBtn"].forEach((id) => {
+    function updateDebtDirectionCopy() {
+        if (!debtForm) return;
+        const checked = debtForm.querySelector('input[name="direction"]:checked');
+        const dir = checked ? checked.value : "piutang";
+        if (debtPersonLabel) {
+            debtPersonLabel.textContent =
+                dir === "piutang"
+                    ? "Nama orang yang berhutang ke saya"
+                    : "Nama orang tempat saya berhutang";
+        }
+        if (debtSyncHint) {
+            debtSyncHint.textContent =
+                dir === "piutang"
+                    ? "Akan mencatat pengeluaran agar saldo berkurang saat uang dipinjamkan"
+                    : "Akan mencatat uang masuk agar saldo bertambah dari pinjaman ini";
+        }
+    }
+
+    if (debtForm) {
+        debtForm.querySelectorAll('input[name="direction"]').forEach((r) => {
+            r.addEventListener("change", updateDebtDirectionCopy);
+        });
+    }
+
+    function openDebtCreateModal() {
+        if (!debtForm) return;
+        debtForm.action = debtForm.dataset.createUrl;
+        const t = document.getElementById("debtModalTitle");
+        const s = document.getElementById("debtModalSub");
+        const b = document.getElementById("debtSubmitBtn");
+        if (t) t.textContent = "Catat hutang";
+        if (s) s.textContent = "Pilih apakah orang lain berhutang ke kamu atau sebaliknya";
+        if (b) b.textContent = "Simpan catatan";
+
+        if (debtPersonInput) debtPersonInput.value = "";
+        if (debtAmountInput) debtAmountInput.value = "";
+        if (debtDateInput) debtDateInput.value = debtForm.dataset.today || "";
+        if (debtDueDateInput) debtDueDateInput.value = "";
+        if (debtNoteInput) debtNoteInput.value = "";
+        if (debtSyncWrap) debtSyncWrap.classList.remove("hidden");
+        if (debtSyncCheckbox) debtSyncCheckbox.checked = false;
+
+        const defaultDir = activeDebtDir === "hutang" ? "hutang" : "piutang";
+        const dirRadio = debtForm.querySelector(`input[name="direction"][value="${defaultDir}"]`);
+        if (dirRadio) dirRadio.checked = true;
+        updateDebtDirectionCopy();
+
+        openModal(debtModal);
+        setTimeout(() => debtPersonInput && debtPersonInput.focus(), 80);
+    }
+
+    function openDebtEditModal(row, updateUrl) {
+        if (!debtForm || !row) return;
+        debtForm.action = updateUrl;
+        const t = document.getElementById("debtModalTitle");
+        const s = document.getElementById("debtModalSub");
+        const b = document.getElementById("debtSubmitBtn");
+        if (t) t.textContent = "Edit catatan hutang";
+        if (s) s.textContent = "Perbarui detail hutang-piutang ini";
+        if (b) b.textContent = "Simpan perubahan";
+
+        const dirRadio = debtForm.querySelector(`input[name="direction"][value="${row.dataset.direction}"]`);
+        if (dirRadio) dirRadio.checked = true;
+        if (debtPersonInput) debtPersonInput.value = row.dataset.person || "";
+        if (debtAmountInput) debtAmountInput.value = formatDigitsOnly(row.dataset.amount || "");
+        if (debtDateInput) debtDateInput.value = row.dataset.date || "";
+        if (debtDueDateInput) debtDueDateInput.value = row.dataset.dueDate || "";
+        if (debtNoteInput) debtNoteInput.value = row.dataset.note || "";
+        if (debtSyncWrap) debtSyncWrap.classList.add("hidden");
+        if (debtSyncCheckbox) debtSyncCheckbox.checked = false;
+        updateDebtDirectionCopy();
+
+        openModal(debtModal);
+        setTimeout(() => debtPersonInput && debtPersonInput.focus(), 80);
+    }
+
+    ["openAddBtn", "quickAddTodayBtn", "emptyAddBtn"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.addEventListener("click", openCreateModal);
     });
+
+    ["openAddDebtBtn", "emptyAddDebtBtn"].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener("click", openDebtCreateModal);
+    });
+
+    const fabAddBtn = document.getElementById("fabAddBtn");
+    if (fabAddBtn) {
+        fabAddBtn.addEventListener("click", () => {
+            if (currentWorkspaceTab === "hutang") {
+                openDebtCreateModal();
+            } else {
+                openCreateModal();
+            }
+        });
+    }
 
     document.querySelectorAll(".edit-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -885,10 +1107,44 @@
         });
     });
 
+    document.querySelectorAll(".debt-edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const row = btn.closest(".debt-row");
+            openDebtEditModal(row, btn.dataset.updateUrl);
+        });
+    });
+
+    document.querySelectorAll(".debt-settle-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            if (!debtSettleForm || !debtSettleModal) return;
+            debtSettleForm.action = btn.dataset.settleUrl;
+            const desc = document.getElementById("debtSettleDesc");
+            const hint = document.getElementById("debtSettleSyncHint");
+            const isPiutang = btn.dataset.direction === "piutang";
+            if (desc) {
+                desc.textContent = isPiutang
+                    ? `Tandai hutang dari ${btn.dataset.person} (${btn.dataset.amount}) sudah dibayar lunas?`
+                    : `Tandai hutang kamu ke ${btn.dataset.person} (${btn.dataset.amount}) sudah dibayar lunas?`;
+            }
+            if (hint) {
+                hint.textContent = isPiutang
+                    ? `Otomatis tambah Saldo Uang Saya Sekarang (+ ${btn.dataset.amount})`
+                    : `Otomatis kurangi Saldo Uang Saya Sekarang (- ${btn.dataset.amount})`;
+            }
+            const cb = document.getElementById("id_settle_sync_wallet");
+            if (cb) cb.checked = true;
+            openModal(debtSettleModal);
+        });
+    });
+
     document.querySelectorAll(".delete-btn[data-delete-url]").forEach((btn) => {
         btn.addEventListener("click", () => {
             if (!deleteForm) return;
             deleteForm.action = btn.dataset.deleteUrl;
+            const titleEl = document.getElementById("deleteModalTitle");
+            if (titleEl) {
+                titleEl.textContent = btn.dataset.deleteHeading || "Hapus pengeluaran";
+            }
             const desc = document.getElementById("deleteModalDesc");
             if (desc) {
                 desc.textContent = "Catatan ";
@@ -907,7 +1163,7 @@
         btn.addEventListener("click", closeAllModals);
     });
 
-    [expenseModal, walletModal, deleteModal].forEach((backdrop) => {
+    [expenseModal, walletModal, debtModal, debtSettleModal, deleteModal].forEach((backdrop) => {
         if (!backdrop) return;
         backdrop.addEventListener("click", (e) => {
             if (e.target === backdrop) closeAllModals();
@@ -915,7 +1171,7 @@
     });
 
     // ---------- Interactive Form Helpers ----------
-    [amountInput, incomeAmountInput, targetBalanceInput].forEach((inp) => {
+    [amountInput, incomeAmountInput, targetBalanceInput, debtAmountInput].forEach((inp) => {
         if (!inp) return;
         inp.addEventListener("input", () => {
             inp.value = formatDigitsOnly(inp.value);
@@ -1070,6 +1326,7 @@
         animateProgressBars();
         renderTrendChart();
         applyFiltersAndSort();
+        applyDebtFilters();
         handleShortcutAction();
     });
 

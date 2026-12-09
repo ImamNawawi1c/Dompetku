@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Expense, Income
+from .models import Debt, Expense, Income
 
 User = get_user_model()
 
@@ -351,3 +351,69 @@ class AuthAndDashboardTests(TestCase):
         self.assertIn(self.today.strftime("%Y-%m-%d"), cal_dates)
         self.assertIn(last_week_day.strftime("%Y-%m-%d"), cal_dates)
         self.assertEqual(cal_dates[self.today.strftime("%Y-%m-%d")]["total"], 30000)
+
+    def test_debt_crud_and_flexible_wallet_sync(self):
+        # Modal awal Rp 200.000
+        Income.objects.create(user=self.user, title="Uang Saku", amount=200000, date=self.today)
+
+        # 1. Catat piutang (Hutang ke saya) Rp 50.000 DENGAN sync_wallet=1 -> saldo berkurang jadi 150.000
+        resp1 = self.client.post(
+            reverse("expanses:debt_create"),
+            {
+                "direction": Debt.Direction.PIUTANG,
+                "person_name": "Dimas",
+                "amount": "50.000",
+                "date": self.today.strftime("%Y-%m-%d"),
+                "note": "Talangin makan",
+                "sync_wallet": "1",
+            },
+            follow=True,
+        )
+        self.assertEqual(resp1.status_code, 200)
+        self.assertEqual(resp1.context["active_tab"], "hutang")
+        self.assertEqual(resp1.context["debt_piutang_total"], 50000)
+        self.assertEqual(resp1.context["current_balance"], 150000)
+
+        # 2. Catat hutang saya Rp 30.000 TANPA sync_wallet -> saldo tetap 150.000
+        resp2 = self.client.post(
+            reverse("expanses:debt_create"),
+            {
+                "direction": Debt.Direction.HUTANG,
+                "person_name": "Budi",
+                "amount": "30.000",
+                "date": self.today.strftime("%Y-%m-%d"),
+                "note": "Pinjam parkir",
+            },
+            follow=True,
+        )
+        self.assertEqual(resp2.context["debt_hutang_total"], 30000)
+        self.assertEqual(resp2.context["debt_net"], 20000)
+        self.assertEqual(resp2.context["current_balance"], 150000)
+
+        piutang_obj = Debt.objects.get(person_name="Dimas")
+        hutang_obj = Debt.objects.get(person_name="Budi")
+
+        # 3. Tandai lunas piutang Dimas DENGAN sync_wallet=1 -> saldo balik ke 200.000
+        resp3 = self.client.post(
+            reverse("expanses:debt_toggle_paid", args=[piutang_obj.pk]),
+            {"sync_wallet": "1"},
+            follow=True,
+        )
+        self.assertEqual(resp3.context["debt_piutang_total"], 0)
+        self.assertEqual(resp3.context["current_balance"], 200000)
+
+        # 4. Tandai lunas hutang saya ke Budi DENGAN sync_wallet=1 -> saldo berkurang ke 170.000
+        resp4 = self.client.post(
+            reverse("expanses:debt_toggle_paid", args=[hutang_obj.pk]),
+            {"sync_wallet": "1"},
+            follow=True,
+        )
+        self.assertEqual(resp4.context["debt_hutang_total"], 0)
+        self.assertEqual(resp4.context["current_balance"], 170000)
+
+        # 5. Isolasi antar user: user lain tidak bisa hapus hutang milik self.user
+        other = User.objects.create_user(username="orang_lain", password="PasswordKuat123!")
+        self.client.force_login(other)
+        del_denied = self.client.post(reverse("expanses:debt_delete", args=[piutang_obj.pk]))
+        self.assertEqual(del_denied.status_code, 404)
+        self.assertEqual(Debt.objects.count(), 2)

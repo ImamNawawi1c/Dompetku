@@ -69,7 +69,32 @@
     </div>
 </header>
 
-<main class="container main-content">
+<main class="container main-content" data-active-tab="{{ active_tab }}">
+    <!-- Workspace Slide Switcher: Kas Harian ↔ Hutang -->
+    <nav class="workspace-switcher" role="tablist" aria-label="Pilih tampilan utama">
+        <button type="button"
+                class="ws-tab {% if active_tab != 'hutang' %}active{% endif %}"
+                data-workspace-tab="kas"
+                role="tab"
+                aria-selected="{% if active_tab != 'hutang' %}true{% else %}false{% endif %}">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+            <span>Kas harian</span>
+        </button>
+        <button type="button"
+                class="ws-tab {% if active_tab == 'hutang' %}active{% endif %}"
+                data-workspace-tab="hutang"
+                role="tab"
+                aria-selected="{% if active_tab == 'hutang' %}true{% else %}false{% endif %}">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+            <span>Hutang</span>
+            {% if debt_unpaid_total_count > 0 %}
+            <span class="ws-badge mono">{{ debt_unpaid_total_count }}</span>
+            {% endif %}
+        </button>
+    </nav>
+
+    <!-- SLIDE 1: KAS HARIAN -->
+    <div class="workspace-pane {% if active_tab != 'hutang' %}active{% endif %}" data-workspace-pane="kas">
     <!-- Page Header: Period Context -->
     <section class="page-header">
         <div class="page-title-block">
@@ -466,6 +491,187 @@
         </div>
         {% endif %}
     </section>
+    </div>
+
+    <!-- SLIDE 2: CATATAN HUTANG & PIUTANG -->
+    <div class="workspace-pane {% if active_tab == 'hutang' %}active{% endif %}" data-workspace-pane="hutang">
+        <section class="page-header">
+            <div class="page-title-block">
+                <span class="page-kicker">Catatan pinjam-meminjam</span>
+                <h1 class="page-title">Hutang <span class="page-title-year">&amp; Piutang</span></h1>
+            </div>
+            <div class="period-controls">
+                <button type="button" class="btn btn-primary" id="openAddDebtBtn">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>Catat hutang</span>
+                </button>
+            </div>
+        </section>
+
+        <section class="debt-stat-grid" aria-label="Ringkasan hutang">
+            <article class="stat-card">
+                <span class="stat-label">Hutang ke saya (Piutang)</span>
+                <div class="stat-value mono text-pos">{{ debt_piutang_rupiah }}</div>
+                <div class="stat-foot mono">{{ debt_piutang_count }} catatan belum lunas</div>
+            </article>
+
+            <article class="stat-card">
+                <span class="stat-label">Hutang saya</span>
+                <div class="stat-value mono text-neg">{{ debt_hutang_rupiah }}</div>
+                <div class="stat-foot mono">{{ debt_hutang_count }} catatan belum lunas</div>
+            </article>
+
+            <article class="stat-card">
+                <span class="stat-label">Selisih bersih</span>
+                <div class="stat-value mono {% if debt_net > 0 %}text-pos{% elif debt_net < 0 %}text-neg{% endif %}">{{ debt_net_rupiah }}</div>
+                <div class="stat-foot">
+                    {% if debt_net > 0 %}Lebih banyak yang berhutang ke kamu{% elif debt_net < 0 %}Lebih banyak hutang yang perlu dibayar{% else %}Seimbang / tidak ada tanggungan{% endif %}
+                </div>
+            </article>
+        </section>
+
+        <section class="panel panel-accent-top" id="daftarHutang">
+            <div class="panel-edge" aria-hidden="true"></div>
+            <div class="panel-header transactions-header">
+                <div>
+                    <h2 class="panel-title">Daftar hutang</h2>
+                    <p class="panel-subtitle mono" id="debtSummaryText">
+                        <span id="debtVisibleCount">{{ debt_unpaid_total_count }}</span> catatan &middot; Total <span id="debtVisibleTotal">{{ debt_piutang_rupiah }}</span>
+                    </p>
+                </div>
+
+                <div class="toolbar">
+                    <div class="search-box">
+                        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                        <input type="search" id="debtSearchInput" placeholder="Cari nama atau keterangan" autocomplete="off">
+                    </div>
+
+                    <select id="debtStatusSelect" class="sort-select" aria-label="Filter status hutang">
+                        <option value="unpaid" selected>Belum lunas</option>
+                        <option value="paid">Sudah lunas</option>
+                        <option value="all">Semua status</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="filter-bar" id="debtDirTabs" role="tablist" aria-label="Filter jenis hutang">
+                <button type="button" class="filter-tab active" data-debt-dir="all">Semua</button>
+                <button type="button" class="filter-tab" data-debt-dir="piutang">
+                    <span class="cat-dot dot-pos"></span>
+                    <span>Hutang ke saya</span>
+                </button>
+                <button type="button" class="filter-tab" data-debt-dir="hutang">
+                    <span class="cat-dot dot-neg"></span>
+                    <span>Hutang saya</span>
+                </button>
+            </div>
+
+            {% if debts %}
+            <div class="ledger-list" id="debtList">
+                {% for d in debts %}
+                <article class="ledger-row debt-row {% if d.is_paid %}is-paid{% endif %}"
+                         data-id="{{ d.id }}"
+                         data-direction="{{ d.direction }}"
+                         data-person="{{ d.person_name }}"
+                         data-amount="{{ d.amount }}"
+                         data-amount-rupiah="{{ d.amount_rupiah }}"
+                         data-date="{{ d.date_iso }}"
+                         data-due-date="{{ d.due_date_iso }}"
+                         data-note="{{ d.note|default:'' }}"
+                         data-paid="{% if d.is_paid %}1{% else %}0{% endif %}"
+                         data-search="{{ d.person_name|lower }} {{ d.note|default:''|lower }} {{ d.get_direction_display|lower }}">
+                    <div class="ledger-left">
+                        <span class="ledger-dot-col">
+                            <span class="cat-dot {% if d.direction == 'piutang' %}dot-pos{% else %}dot-neg{% endif %}"></span>
+                        </span>
+                        <div class="ledger-info">
+                            <div class="ledger-title-line">
+                                <h3 class="ledger-title">{{ d.person_name }}</h3>
+                                <span class="mutasi-tag {% if d.direction == 'piutang' %}in{% else %}out{% endif %}">
+                                    {{ d.get_direction_display }}
+                                </span>
+                                {% if d.is_paid %}
+                                <span class="debt-status-tag paid">Lunas</span>
+                                {% elif d.is_overdue %}
+                                <span class="debt-status-tag overdue">Jatuh tempo {{ d.due_date_display }}</span>
+                                {% elif d.due_date_display %}
+                                <span class="debt-status-tag due">Tempo {{ d.due_date_display }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="ledger-meta">
+                                <span class="mono">{{ d.date_display }}</span>
+                                {% if d.note %}
+                                <span class="meta-sep" aria-hidden="true">&middot;</span>
+                                <span class="ledger-note" title="{{ d.note }}">{{ d.note }}</span>
+                                {% endif %}
+                                {% if d.is_paid and d.paid_at_display %}
+                                <span class="meta-sep" aria-hidden="true">&middot;</span>
+                                <span class="mono">Lunas {{ d.paid_at_display }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ledger-right">
+                        <span class="ledger-amount mono {% if d.direction == 'piutang' %}text-pos{% else %}text-neg{% endif %}">
+                            {% if d.direction == 'piutang' %}+ {% else %}- {% endif %}{{ d.amount_rupiah }}
+                        </span>
+                        <div class="row-actions">
+                            {% if not d.is_paid %}
+                            <button type="button"
+                                    class="mini-btn debt-settle-btn"
+                                    data-settle-url="{% url 'expanses:debt_toggle_paid' d.id %}"
+                                    data-direction="{{ d.direction }}"
+                                    data-person="{{ d.person_name }}"
+                                    data-amount="{{ d.amount_rupiah }}">Lunas</button>
+                            {% else %}
+                            <form method="post" action="{% url 'expanses:debt_toggle_paid' d.id %}" style="display:inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="period" value="{{ period_key }}">
+                                <button type="submit" class="mini-btn">Batal lunas</button>
+                            </form>
+                            {% endif %}
+
+                            <button type="button"
+                                    class="row-btn debt-edit-btn"
+                                    data-update-url="{% url 'expanses:debt_update' d.id %}"
+                                    title="Edit catatan hutang"
+                                    aria-label="Edit {{ d.person_name }}">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                            </button>
+                            <button type="button"
+                                    class="row-btn delete-btn"
+                                    data-delete-url="{% url 'expanses:debt_delete' d.id %}"
+                                    data-delete-heading="Hapus catatan hutang"
+                                    data-title="{{ d.person_name }}"
+                                    data-amount="{{ d.amount_rupiah }}"
+                                    title="Hapus catatan hutang"
+                                    aria-label="Hapus {{ d.person_name }}">
+                                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </article>
+                {% endfor %}
+            </div>
+
+            <div class="empty-state hidden" id="debtFilterEmpty">
+                <h3>Tidak ada catatan hutang yang cocok</h3>
+                <p>Coba ubah filter jenis, status, atau kata kunci pencarian</p>
+                <button type="button" class="btn btn-secondary" id="debtResetFilterBtn">Tampilkan semua</button>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <h3>Belum ada catatan hutang</h3>
+                <p>Catat siapa yang berhutang ke kamu atau hutangmu ke orang lain agar tidak lupa</p>
+                <button type="button" class="btn btn-primary" id="emptyAddDebtBtn">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>Catat hutang pertama</span>
+                </button>
+            </div>
+            {% endif %}
+        </section>
+    </div>
 </main>
 
 <!-- Mobile Floating Add Button -->
@@ -714,6 +920,137 @@
     </div>
 </div>
 
+<!-- Modal: Tambah / Edit Hutang -->
+<div class="modal-backdrop" id="debtModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="debtModalTitle">
+    <div class="modal-card">
+        <div class="modal-header">
+            <div>
+                <h2 id="debtModalTitle">Catat hutang</h2>
+                <p id="debtModalSub">Pilih apakah orang lain berhutang ke kamu atau sebaliknya</p>
+            </div>
+            <button type="button" class="modal-close" data-close-modal aria-label="Tutup">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <form method="post" action="{% url 'expanses:debt_create' %}" id="debtForm"
+              data-create-url="{% url 'expanses:debt_create' %}"
+              data-today="{{ today_iso }}">
+            {% csrf_token %}
+            <input type="hidden" name="period" value="{{ period_key }}">
+
+            <div class="form-group">
+                <label>Jenis catatan</label>
+                <div class="debt-dir-picker">
+                    <label class="cat-option">
+                        <input type="radio" name="direction" value="piutang" checked>
+                        <span class="cat-option-box">
+                            <span class="cat-dot dot-pos"></span>
+                            <span>Hutang ke saya</span>
+                        </span>
+                    </label>
+                    <label class="cat-option">
+                        <input type="radio" name="direction" value="hutang">
+                        <span class="cat-option-box">
+                            <span class="cat-dot dot-neg"></span>
+                            <span>Hutang saya</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="id_debt_person" id="debtPersonLabel">Nama orang yang berhutang ke saya</label>
+                <input type="text" name="person_name" id="id_debt_person" maxlength="120" required
+                       placeholder="Contoh: Dimas, Budi" autocomplete="off">
+            </div>
+
+            <div class="form-group">
+                <label for="id_debt_amount">Nominal</label>
+                <div class="rupiah-input-wrap">
+                    <span class="rupiah-prefix mono">Rp</span>
+                    <input type="text" name="amount" id="id_debt_amount" class="mono" inputmode="numeric" required
+                           placeholder="0" autocomplete="off">
+                </div>
+                <div class="quick-chips">
+                    <button type="button" class="chip-btn mono" data-set-target="id_debt_amount" data-add-val="5000">+5rb</button>
+                    <button type="button" class="chip-btn mono" data-set-target="id_debt_amount" data-add-val="10000">+10rb</button>
+                    <button type="button" class="chip-btn mono" data-set-target="id_debt_amount" data-add-val="20000">+20rb</button>
+                    <button type="button" class="chip-btn mono" data-set-target="id_debt_amount" data-add-val="50000">+50rb</button>
+                    <button type="button" class="chip-btn mono" data-set-target="id_debt_amount" data-add-val="100000">+100rb</button>
+                    <button type="button" class="chip-btn chip-reset" data-clear-target="id_debt_amount">Reset</button>
+                </div>
+            </div>
+
+            <div class="auth-row-2">
+                <div class="form-group">
+                    <div class="label-row">
+                        <label for="id_debt_date">Tanggal</label>
+                        <button type="button" class="mini-btn" data-date-target="id_debt_date" data-date-val="{{ today_iso }}">Hari ini</button>
+                    </div>
+                    <input type="date" name="date" id="id_debt_date" class="mono" value="{{ today_iso }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="id_debt_due_date">Jatuh tempo <span class="opt-label">(opsional)</span></label>
+                    <input type="date" name="due_date" id="id_debt_due_date" class="mono">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="id_debt_note">Keterangan <span class="opt-label">(opsional)</span></label>
+                <textarea name="note" id="id_debt_note" rows="2" placeholder="Contoh: Talangin makan siang, bensin"></textarea>
+            </div>
+
+            <div class="sync-wallet-box" id="debtSyncWrap">
+                <label class="sync-check-label">
+                    <input type="checkbox" name="sync_wallet" id="id_debt_sync_wallet" value="1">
+                    <span class="sync-check-text">
+                        <strong>Otomatis update Saldo Uang Saya</strong>
+                        <small id="debtSyncHint">Akan mencatat pengeluaran agar saldo berkurang saat uang dipinjamkan</small>
+                    </span>
+                </label>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                <button type="submit" class="btn btn-primary" id="debtSubmitBtn">Simpan catatan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Konfirmasi Tandai Lunas -->
+<div class="modal-backdrop" id="debtSettleModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="debtSettleTitle">
+    <div class="modal-card modal-sm">
+        <div class="modal-header">
+            <div>
+                <h2 id="debtSettleTitle">Tandai lunas</h2>
+            </div>
+            <button type="button" class="modal-close" data-close-modal aria-label="Tutup">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <p class="delete-desc" id="debtSettleDesc">Tandai catatan ini sebagai lunas.</p>
+        <form method="post" id="debtSettleForm">
+            {% csrf_token %}
+            <input type="hidden" name="period" value="{{ period_key }}">
+            <div class="sync-wallet-box" style="margin-top: 16px;">
+                <label class="sync-check-label">
+                    <input type="checkbox" name="sync_wallet" id="id_settle_sync_wallet" value="1" checked>
+                    <span class="sync-check-text">
+                        <strong>Otomatis update Saldo Uang Saya</strong>
+                        <small id="debtSettleSyncHint">Saldo akan otomatis disesuaikan</small>
+                    </span>
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                <button type="submit" class="btn btn-primary">Ya, Tandai lunas</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Modal: Konfirmasi Hapus -->
 <div class="modal-backdrop" id="deleteModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
     <div class="modal-card modal-sm">
@@ -741,5 +1078,5 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static 'expanses/js/dashboard.js' %}?v=3" defer></script>
+<script src="{% static 'expanses/js/dashboard.js' %}?v=4" defer></script>
 {% endblock %}

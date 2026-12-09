@@ -14,8 +14,8 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from .forms import BalanceAdjustForm, ExpenseForm, IncomeForm, LoginForm, RegisterForm
-from .models import Expense, Income
+from .forms import BalanceAdjustForm, DebtForm, ExpenseForm, IncomeForm, LoginForm, RegisterForm
+from .models import Debt, Expense, Income
 from .utils import format_rupiah
 
 BULAN_ID = [
@@ -169,10 +169,15 @@ def _shift_month(year: int, month: int, delta: int):
     return new_year, new_month_zero + 1
 
 
-def _dashboard_redirect(period: str):
+def _dashboard_redirect(period: str, tab: str = ""):
     base_url = reverse("expanses:dashboard")
+    params = {}
     if period:
-        return redirect(f"{base_url}?{urlencode({'period': period})}")
+        params["period"] = period
+    if tab == "hutang":
+        params["tab"] = "hutang"
+    if params:
+        return redirect(f"{base_url}?{urlencode(params)}")
     return redirect(base_url)
 
 
@@ -572,7 +577,53 @@ def dashboard(request):
         exp.is_today = exp.date == today
         exp.is_yesterday = exp.date == yesterday
 
+    # Data Catatan Hutang & Piutang per user
+    active_tab = "hutang" if request.GET.get("tab") == "hutang" else "kas"
+    user_debts = Debt.objects.filter(user=user)
+    unpaid_debts = user_debts.filter(is_paid=False)
+
+    piutang_agg = unpaid_debts.filter(direction=Debt.Direction.PIUTANG).aggregate(
+        total=Sum("amount"), count=Count("id")
+    )
+    hutang_agg = unpaid_debts.filter(direction=Debt.Direction.HUTANG).aggregate(
+        total=Sum("amount"), count=Count("id")
+    )
+    debt_piutang_total = piutang_agg["total"] or 0
+    debt_piutang_count = piutang_agg["count"] or 0
+    debt_hutang_total = hutang_agg["total"] or 0
+    debt_hutang_count = hutang_agg["count"] or 0
+    debt_unpaid_total_count = debt_piutang_count + debt_hutang_count
+    debt_net = debt_piutang_total - debt_hutang_total
+
+    debts_list = list(user_debts)
+    for d in debts_list:
+        d.date_iso = d.date.strftime("%Y-%m-%d")
+        d.date_display = f"{HARI_SHORT_ID[d.date.weekday()]}, {d.date.day} {BULAN_SHORT_ID[d.date.month]} {d.date.year}"
+        d.due_date_iso = d.due_date.strftime("%Y-%m-%d") if d.due_date else ""
+        d.due_date_display = (
+            f"{d.due_date.day} {BULAN_SHORT_ID[d.due_date.month]} {d.due_date.year}"
+            if d.due_date
+            else ""
+        )
+        d.is_overdue = bool(d.due_date and not d.is_paid and d.due_date < today)
+        d.paid_at_display = (
+            f"{d.paid_at.day} {BULAN_SHORT_ID[d.paid_at.month]} {d.paid_at.year}"
+            if d.paid_at
+            else ""
+        )
+
     context = {
+        "active_tab": active_tab,
+        "debt_piutang_total": debt_piutang_total,
+        "debt_piutang_rupiah": format_rupiah(debt_piutang_total),
+        "debt_piutang_count": debt_piutang_count,
+        "debt_hutang_total": debt_hutang_total,
+        "debt_hutang_rupiah": format_rupiah(debt_hutang_total),
+        "debt_hutang_count": debt_hutang_count,
+        "debt_unpaid_total_count": debt_unpaid_total_count,
+        "debt_net": debt_net,
+        "debt_net_rupiah": format_rupiah(debt_net),
+        "debts": debts_list,
         "has_wallet_entries": has_wallet_entries,
         "current_balance": current_balance,
         "current_balance_rupiah": format_rupiah(current_balance),
@@ -761,6 +812,126 @@ def income_delete(request, pk: int):
     income.delete()
     messages.info(request, f"Catatan '{title}' ({nominal}) telah dihapus dari riwayat saldo.")
     return _dashboard_redirect(period)
+
+
+@login_required
+@require_POST
+def debt_create(request):
+    period = request.POST.get("period", "")
+    sync_wallet = request.POST.get("sync_wallet") == "1"
+    form = DebtForm(request.POST)
+    if form.is_valid():
+        debt = form.save(commit=False)
+        debt.user = request.user
+        debt.save()
+        extra_msg = ""
+        if sync_wallet:
+            if debt.direction == Debt.Direction.PIUTANG:
+                Expense.objects.create(
+                    user=request.user,
+                    title=f"Pinjamkan ke {debt.person_name}",
+                    amount=debt.amount,
+                    category=Expense.Category.LAINNYA,
+                    date=debt.date,
+                    note=debt.note or "Dicatat dari fitur Hutang",
+                )
+                extra_msg = " Saldo otomatis dikurangi."
+            else:
+                Income.objects.create(
+                    user=request.user,
+                    title=f"Pinjaman dari {debt.person_name}",
+                    amount=debt.amount,
+                    kind=Income.Kind.UANG_MASUK,
+                    date=debt.date,
+                    note=debt.note or "Dicatat dari fitur Hutang",
+                )
+                extra_msg = " Saldo otomatis ditambah."
+        messages.success(
+            request,
+            f"Catatan {debt.get_direction_display().lower()} ({debt.person_name} · {debt.amount_rupiah}) disimpan.{extra_msg}",
+        )
+    else:
+        first_err = next(iter(form.errors.values()))[0]
+        messages.error(request, f"Gagal menyimpan catatan hutang: {first_err}")
+    return _dashboard_redirect(period, tab="hutang")
+
+
+@login_required
+@require_POST
+def debt_update(request, pk: int):
+    period = request.POST.get("period", "")
+    debt = get_object_or_404(Debt, pk=pk, user=request.user)
+    form = DebtForm(request.POST, instance=debt)
+    if form.is_valid():
+        updated = form.save()
+        messages.success(
+            request,
+            f"Catatan hutang '{updated.person_name}' ({updated.amount_rupiah}) berhasil diperbarui.",
+        )
+    else:
+        first_err = next(iter(form.errors.values()))[0]
+        messages.error(request, f"Gagal memperbarui catatan hutang: {first_err}")
+    return _dashboard_redirect(period, tab="hutang")
+
+
+@login_required
+@require_POST
+def debt_toggle_paid(request, pk: int):
+    period = request.POST.get("period", "")
+    sync_wallet = request.POST.get("sync_wallet") == "1"
+    debt = get_object_or_404(Debt, pk=pk, user=request.user)
+
+    if not debt.is_paid:
+        debt.is_paid = True
+        debt.paid_at = timezone.localdate()
+        debt.save(update_fields=["is_paid", "paid_at"])
+        extra_msg = ""
+        if sync_wallet:
+            if debt.direction == Debt.Direction.PIUTANG:
+                Income.objects.create(
+                    user=request.user,
+                    title=f"Pelunasan dari {debt.person_name}",
+                    amount=debt.amount,
+                    kind=Income.Kind.UANG_MASUK,
+                    date=debt.paid_at,
+                    note=debt.note or "Pelunasan hutang ke saya",
+                )
+                extra_msg = " Saldo otomatis bertambah."
+            else:
+                Expense.objects.create(
+                    user=request.user,
+                    title=f"Bayar hutang ke {debt.person_name}",
+                    amount=debt.amount,
+                    category=Expense.Category.LAINNYA,
+                    date=debt.paid_at,
+                    note=debt.note or "Pelunasan hutang saya",
+                )
+                extra_msg = " Saldo otomatis berkurang."
+        messages.success(
+            request,
+            f"Catatan {debt.person_name} ({debt.amount_rupiah}) ditandai lunas.{extra_msg}",
+        )
+    else:
+        debt.is_paid = False
+        debt.paid_at = None
+        debt.save(update_fields=["is_paid", "paid_at"])
+        messages.info(
+            request,
+            f"Status lunas '{debt.person_name}' dibatalkan (kembali belum lunas).",
+        )
+    return _dashboard_redirect(period, tab="hutang")
+
+
+@login_required
+@require_POST
+def debt_delete(request, pk: int):
+    period = request.POST.get("period", "")
+    debt = get_object_or_404(Debt, pk=pk, user=request.user)
+    person = debt.person_name
+    nominal = debt.amount_rupiah
+    debt.delete()
+    messages.info(request, f"Catatan hutang '{person}' ({nominal}) telah dihapus.")
+    return _dashboard_redirect(period, tab="hutang")
 
 
 @require_GET

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Expense, Income
+from .models import Debt, Expense, Income
 
 admin.site.site_header = "DompetKu Admin"
 admin.site.site_title = "DompetKu Admin"
@@ -33,3 +33,18 @@ class IncomeAdmin(admin.ModelAdmin):
     @admin.display(description="Nominal", ordering="amount")
     def amount_rupiah(self, obj):
         return obj.amount_rupiah
+
+
+@admin.register(Debt)
+class DebtAdmin(admin.ModelAdmin):
+    list_display = ("person_name", "direction", "amount_rupiah", "date", "is_paid", "user")
+    list_filter = ("user", "direction", "is_paid", "date")
+    search_fields = ("person_name", "note", "user__username")
+    date_hierarchy = "date"
+    ordering = ("is_paid", "-date", "-id")
+    list_per_page = 25
+
+    @admin.display(description="Nominal", ordering="amount")
+    def amount_rupiah(self, obj):
+        return obj.amount_rupiah
+
